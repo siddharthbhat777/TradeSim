@@ -190,7 +190,7 @@ export class Dashboard implements OnInit {
     }).subscribe({
       next: ({ users, companies, exchanges, pendingIpos, pendingListings, pendingWallets }) => {
         this.exchanges.set(exchanges);
-        if (exchanges.length > 0) {
+        if (exchanges.length > 0 && !this.selectedExchangeId()) {
           this.selectedExchangeId.set(exchanges[0].id);
         }
 

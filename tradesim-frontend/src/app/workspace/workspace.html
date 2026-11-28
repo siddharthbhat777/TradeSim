@@ -24,7 +24,7 @@
         @if (isCompanyRepresentative()) {
         <div class="workspace__context-switcher"
             [class.workspace__context-switcher--no-border]="currentContext() === 'company'">
-            <app-segmented-control [options]="contextOptions" [ngModel]="currentContext()"
+            <app-segmented-control [options]="contextOptions()" [ngModel]="currentContext()"
                 (ngModelChange)="onContextChange($event)" size="small" [fullWidth]="true"
                 [enableDropdownOnMobile]="false">
             </app-segmented-control>
@@ -44,13 +44,11 @@
             @for (item of menuItems(); track item.route) {
             <a [routerLink]="item.route" routerLinkActive="workspace__nav-link--active" class="workspace__nav-link"
                 (click)="closeMobileMenu()">
-
                 <div class="workspace__tooltip-layer">
                     <app-tooltip [text]="isCollapsed() ? item.label : ''" position="right">
                         <div class="workspace__tooltip-trigger"></div>
                     </app-tooltip>
                 </div>
-
                 <div class="workspace__nav-icon">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round">
@@ -120,13 +118,33 @@
                         }
                     </svg>
                 </div>
-
                 <span class="workspace__nav-label">{{ item.label }}</span>
             </a>
             }
         </nav>
 
         <div class="workspace__sidebar-footer">
+            @if (userProfile()?.role !== 'ADMIN') {
+            <button class="workspace__nav-link" (click)="toggleNotificationMenu()">
+                <div class="workspace__tooltip-layer">
+                    <app-tooltip [text]="isCollapsed() ? 'Notifications' : ''" position="right">
+                        <div class="workspace__tooltip-trigger"></div>
+                    </app-tooltip>
+                </div>
+                <div class="workspace__nav-icon" style="position: relative;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    @if (unreadCount() > 0) {
+                    <span class="notification-badge">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span>
+                    }
+                </div>
+                <span class="workspace__nav-label">Notifications</span>
+            </button>
+            }
+
             <button class="workspace__nav-link" routerLink="settings" routerLinkActive="workspace__nav-link--active"
                 (click)="closeMobileMenu()">
                 <div class="workspace__tooltip-layer">
@@ -179,6 +197,29 @@
     <app-drawer [(isOpen)]="isMobileMenuOpen" position="left" [hideCloseButton]="true" [closeOnBackdrop]="true">
         <div class="workspace__mobile-sidebar-content">
             <ng-container *ngTemplateOutlet="sidebarContent"></ng-container>
+        </div>
+    </app-drawer>
+
+    <app-drawer [(isOpen)]="isNotificationMenuOpen" position="right" [closeOnBackdrop]="true">
+        <div class="notification-drawer">
+            <div class="drawer-header">
+                <h3 class="m-0">Notifications</h3>
+                @if (notifications().length > 0) {
+                <button class="clear-btn" (click)="clearNotifications()">Clear All</button>
+                }
+            </div>
+            <div class="drawer-body">
+                @for (notif of notifications(); track notif.id) {
+                <div class="notif-card" [class.unread]="!notif.isRead" (click)="onNotificationClick(notif)">
+                    <p class="m-0">{{ notif.message }}</p>
+                    <small class="text-muted">{{ notif.createdAt | timeAgo }}</small>
+                </div>
+                } @empty {
+                <div class="empty-state">
+                    <p class="text-muted m-0">You're all caught up!</p>
+                </div>
+                }
+            </div>
         </div>
     </app-drawer>
 

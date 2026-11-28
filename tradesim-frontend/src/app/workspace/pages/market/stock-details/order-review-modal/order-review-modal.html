@@ -25,7 +25,7 @@
             @if (p.orderType === 'LIMIT') {
             <div class="review-row">
                 <span class="review-label">Limit Price</span>
-                <strong>{{ p.limitPrice | number:'1.2-2' }} USD</strong>
+                <strong>{{ p.limitPrice | number:'1.2-2' }} {{ stockCurrency() }}</strong>
             </div>
             }
 
@@ -65,7 +65,7 @@
             </div>
             }
 
-            @if (isEstimatingOrder() ? (p.fundingCurrency !== baseCurrency()) : ((orderEstimate()?.fxFee ?? 0) > 0)) {
+            @if (isEstimatingOrder() ? (p.fundingCurrency !== stockCurrency()) : ((orderEstimate()?.fxFee ?? 0) > 0)) {
             <div class="review-row">
                 <span class="review-label">Estimated FX Fee</span>
                 @if (isEstimatingOrder()) {
@@ -107,9 +107,15 @@
                     <line x1="12" y1="8" x2="12" y2="12"></line>
                     <line x1="12" y1="16" x2="12.01" y2="16"></line>
                 </svg>
+                @if (p.orderSide === 'BUY') {
                 <span>Insufficient {{ estimate.fundingCurrency }} Balance</span>
+                } @else {
+                <span>Insufficient {{ stockSymbol() }} Shares</span>
+                }
             </div>
+            @if (p.orderSide === 'BUY') {
             <app-button variant="outline" size="small" (buttonClick)="openDeposit.emit()">Deposit</app-button>
+            }
         </div>
         }
         }

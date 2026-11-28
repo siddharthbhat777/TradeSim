@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, OnDestroy, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, OnDestroy, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs/operators';
 import { Logo } from '../shared/components/logo/logo';
 import { Tooltip } from '../shared/components/tooltip/tooltip';
@@ -13,9 +14,12 @@ import { DialogService } from '../shared/components/dialog/dialog.service';
 import { CompanyService } from '../services/company/company-service';
 import { UserService } from '../services/user/user-service';
 import { DataSyncService } from '../services/data-sync/data-sync-service';
+import { NotificationService } from '../services/notification/notification-service';
+import { TimeAgoPipe } from '../shared/pipes/time-ago-pipe';
 import { Role } from '../constants/auth';
 import { CompanyResponse } from '../models/company';
 import { UserProfile } from '../models/user';
+import { AppNotification } from '../models/notification';
 
 export interface NavItem {
   label: string;
@@ -51,6 +55,7 @@ const ADMIN_MENU: NavItem[] = [
     Drawer,
     SegmentedControl,
     Dropdown,
+    TimeAgoPipe,
     NgTemplateOutlet
   ],
   templateUrl: './workspace.html',
@@ -63,20 +68,27 @@ export class Workspace implements OnInit, OnDestroy {
   private dialogService = inject(DialogService);
   private companyService = inject(CompanyService);
   private dataSyncService = inject(DataSyncService);
+  private notificationService = inject(NotificationService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
 
   readonly isCollapsed = signal(false);
   readonly isMobileMenuOpen = signal(false);
+  readonly isNotificationMenuOpen = signal(false);
   readonly currentContext = signal<'personal' | 'company'>('personal');
 
   readonly userProfile = signal<UserProfile | null>(null);
   readonly companies = signal<CompanyResponse[]>([]);
   readonly selectedCompanyId = signal<string | null>(null);
+  private readonly companiesLoaded = signal(false);
 
-  readonly contextOptions: SegmentOption<string>[] = [
+  readonly notifications = this.notificationService.notifications;
+  readonly unreadCount = this.notificationService.unreadCount;
+
+  readonly contextOptions = computed<SegmentOption<string>[]>(() => [
     { label: 'Personal', value: 'personal' },
-    { label: 'Company', value: 'company' }
-  ];
+    { label: 'Company', value: 'company', disabled: this.companies().length === 0 }
+  ]);
 
   readonly isCompanyRepresentative = computed(() => this.authService.currentUser()?.role === Role.companyRepresentative);
 
@@ -112,7 +124,8 @@ export class Workspace implements OnInit, OnDestroy {
 
   constructor() {
     this.router.events.pipe(
-      filter(event => event instanceof NavigationEnd)
+      filter(event => event instanceof NavigationEnd),
+      takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => {
       this.syncStateWithUrl();
     });
@@ -123,16 +136,26 @@ export class Workspace implements OnInit, OnDestroy {
       this.userService.getProfile().subscribe(profile => {
         this.userProfile.set(profile);
         if (this.isCompanyRepresentative()) {
-          this.companyService.getAssignedCompanies().subscribe(companies => {
-            this.companies.set(companies);
-            this.syncStateWithUrl();
-          });
+          this.refreshAssignedCompanies();
         } else {
           this.syncStateWithUrl();
         }
 
         if (profile.role === Role.admin) {
           this.dataSyncService.connect();
+        } else {
+          this.notificationService.connect();
+          this.notificationService.fetchHistory().subscribe();
+        }
+      });
+
+      this.notificationService.notificationEvents$.pipe(
+        takeUntilDestroyed(this.destroyRef)
+      ).subscribe(event => {
+        if (event.type === 'ROLE_CHANGE') {
+          this.handleRoleChange();
+        } else if (event.type === 'COMPANY_UPDATE' && this.isCompanyRepresentative()) {
+          this.refreshAssignedCompanies();
         }
       });
     }
@@ -140,12 +163,74 @@ export class Workspace implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.dataSyncService.disconnect();
+    this.notificationService.disconnect();
+  }
+
+  private handleRoleChange(): void {
+    this.authService.refreshSession().subscribe({
+      next: () => {
+        this.userService.getProfile().subscribe(profile => {
+          this.userProfile.set(profile);
+          if (profile.role === Role.companyRepresentative) {
+            this.refreshAssignedCompanies();
+          } else {
+            this.companies.set([]);
+            this.companiesLoaded.set(true);
+            this.selectedCompanyId.set(null);
+            localStorage.removeItem('tradesim_last_company_id');
+            this.currentContext.set('personal');
+            if (this.router.url.includes('/representative')) {
+              this.router.navigate(['/app/portfolio'], { replaceUrl: true });
+            }
+          }
+        });
+      }
+    });
+  }
+
+  private refreshAssignedCompanies(): void {
+    this.companyService.getAssignedCompanies().subscribe(companies => {
+      this.companies.set(companies);
+      this.companiesLoaded.set(true);
+
+      const isInCompanyRoute = this.router.url.includes('/representative');
+      const currentId = this.selectedCompanyId() || this.extractCompanyIdFromUrl();
+
+      if (companies.length === 0) {
+        this.selectedCompanyId.set(null);
+        localStorage.removeItem('tradesim_last_company_id');
+        this.currentContext.set('personal');
+        if (isInCompanyRoute) {
+          this.router.navigate(['/app/portfolio'], { replaceUrl: true });
+        }
+        return;
+      }
+
+      if (currentId && !companies.some(c => c.id === currentId)) {
+        const fallbackId = companies[0].id;
+        this.selectedCompanyId.set(fallbackId);
+        localStorage.setItem('tradesim_last_company_id', fallbackId);
+        if (isInCompanyRoute) {
+          this.router.navigate(['/app/representative', fallbackId, 'overview'], { replaceUrl: true });
+        }
+        return;
+      }
+
+      this.syncStateWithUrl();
+    });
   }
 
   private syncStateWithUrl(): void {
     const url = this.router.url;
 
     if (url.includes('/representative')) {
+      if (this.companiesLoaded() && this.companies().length === 0) {
+        this.selectedCompanyId.set(null);
+        this.currentContext.set('personal');
+        this.router.navigate(['/app/portfolio'], { replaceUrl: true });
+        return;
+      }
+
       this.currentContext.set('company');
 
       if (this.companies().length > 0) {
@@ -173,7 +258,8 @@ export class Workspace implements OnInit, OnDestroy {
   }
 
   private extractCompanyIdFromUrl(): string | null {
-    const segments = this.router.url.split('/');
+    const cleanUrl = this.router.url.split('?')[0];
+    const segments = cleanUrl.split('/');
     const repIndex = segments.indexOf('representative');
     if (repIndex !== -1 && segments.length > repIndex + 1) {
       const id = segments[repIndex + 1];
@@ -186,16 +272,21 @@ export class Workspace implements OnInit, OnDestroy {
 
   onContextChange(value: 'personal' | 'company'): void {
     if (!value) return;
+    if (value === 'company' && this.companies().length === 0) {
+      this.currentContext.set('personal');
+      return;
+    }
+
     this.currentContext.set(value);
     this.closeMobileMenu();
 
     if (value === 'company') {
       let targetId = this.selectedCompanyId();
-      if (!targetId) {
+      if (!targetId || !this.companies().some(c => c.id === targetId)) {
         targetId = localStorage.getItem('tradesim_last_company_id');
       }
-      if (!targetId && this.companies().length > 0) {
-        targetId = this.companies()[0].id;
+      if (!targetId || !this.companies().some(c => c.id === targetId)) {
+        targetId = this.companies()[0]?.id ?? null;
       }
 
       if (targetId) {
@@ -225,6 +316,66 @@ export class Workspace implements OnInit, OnDestroy {
 
   closeMobileMenu(): void {
     this.isMobileMenuOpen.set(false);
+  }
+
+  toggleNotificationMenu(): void {
+    this.isNotificationMenuOpen.update(v => !v);
+    this.closeMobileMenu();
+  }
+
+  onNotificationClick(notif: AppNotification): void {
+    if (!notif.isRead) {
+      this.notificationService.markAsRead(notif.id);
+    }
+
+    this.isNotificationMenuOpen.set(false);
+
+    const targetUrl = this.resolveNotificationUrl(notif);
+    if (!targetUrl) return;
+
+    const currentPath = this.router.url.split('?')[0];
+    const targetPath = targetUrl.split('?')[0];
+
+    this.router.navigateByUrl(targetUrl).then(() => {
+      if (currentPath === targetPath) {
+        this.notificationService.triggerEvent(notif);
+      }
+    });
+  }
+
+  private resolveNotificationUrl(notif: AppNotification): string | null {
+    if (notif.actionUrl) {
+      return notif.actionUrl;
+    }
+
+    const fallbackCompanyId = this.selectedCompanyId() || this.companies()[0]?.id;
+
+    switch (notif.type) {
+      case 'WALLET_REQUEST':
+        return '/app/wallet';
+      case 'IPO_ALLOTMENT':
+        return '/app/ipo?tab=APPLIED';
+      case 'ORDER_FILLED':
+      case 'ORDER_CANCELLED':
+        return '/app/order';
+      case 'MARGIN_LIQUIDATION':
+      case 'CAP_TABLE_ALLOCATION':
+      case 'ROLE_CHANGE':
+        return '/app/portfolio';
+      case 'LISTING_REQUEST':
+        return fallbackCompanyId ? `/app/representative/${fallbackCompanyId}/listing` : null;
+      case 'IPO_REQUEST':
+        return fallbackCompanyId ? `/app/representative/${fallbackCompanyId}/ipo` : null;
+      case 'COMPANY_UPDATE':
+        return fallbackCompanyId ? `/app/representative/${fallbackCompanyId}/overview` : '/app/portfolio';
+      default:
+        return null;
+    }
+  }
+
+  clearNotifications(): void {
+    this.notificationService.clearAll();
+    this.isNotificationMenuOpen.set(false);
   }
 
   onLogoutClick(): void {

@@ -94,17 +94,32 @@ export class Approvals implements OnInit {
       }
     });
 
-    this.loadData();
+    this.tabControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(tab => {
+      if (tab === 'IPO') {
+        this.refreshReadyIpos();
+      }
+    });
+
+    this.loadData(true);
 
     this.dataSyncService.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
       if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE'].includes(event.type)) {
-        this.loadData();
+        this.loadData(false);
       }
     });
   }
 
-  private loadData(): void {
-    this.isLoading.set(true);
+  refreshReadyIpos(): void {
+    this.ipoService.getReadyIpos().subscribe(readyIpos => {
+      readyIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.iposReady.set(readyIpos);
+    });
+  }
+
+  private loadData(showLoader: boolean): void {
+    if (showLoader) {
+      this.isLoading.set(true);
+    }
     forkJoin({
       listings: this.listingService.getPendingExchangeRequests(),
       pendingIpos: this.ipoService.getPendingIpos(),
@@ -126,7 +141,7 @@ export class Approvals implements OnInit {
         this.isLoading.set(false);
 
         const typeParam = this.route.snapshot.queryParamMap.get('type') as ApprovalTab;
-        if (typeParam && ['Listing', 'IPO', 'Wallet'].includes(typeParam)) {
+        if (showLoader && typeParam && ['Listing', 'IPO', 'Wallet'].includes(typeParam)) {
           setTimeout(() => {
             this.tabControl.setValue(typeParam);
           }, 0);

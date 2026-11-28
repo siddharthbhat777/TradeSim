@@ -6,6 +6,8 @@ import com.siddharth.tradesim_backend.common.exceptions.BusinessException;
 import com.siddharth.tradesim_backend.forex.service.ForexService;
 import com.siddharth.tradesim_backend.forex.service.FxFeeService;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
 import com.siddharth.tradesim_backend.trading_account.model.TradingAccount;
 import com.siddharth.tradesim_backend.wallet.enums.MultiCurrencyStatus;
@@ -29,6 +31,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -54,6 +57,9 @@ class WalletServiceTest {
 
     @Mock
     private LedgerService ledgerService;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private WalletService walletService;
@@ -226,7 +232,7 @@ class WalletServiceTest {
     }
 
     @Test
-    void shouldRequestMultiCurrencyAccess() {
+    void shouldRequestMultiCurrencyAccessAndPublishAdminSync() {
         UUID userId = UUID.randomUUID();
         Wallet wallet = Wallet.builder()
                 .id(UUID.randomUUID())
@@ -242,6 +248,62 @@ class WalletServiceTest {
 
         assertThat(response.multiCurrencyStatus()).isEqualTo(MultiCurrencyStatus.PENDING);
         verify(walletRepository).save(wallet);
+        verify(notificationService).publishAdminSync("WALLET_UPDATE");
+    }
+
+    @Test
+    void shouldApproveMultiCurrencyAccessAndNotifyUser() {
+        UUID walletId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Wallet wallet = Wallet.builder()
+                .id(walletId)
+                .userId(userId)
+                .multiCurrencyStatus(MultiCurrencyStatus.PENDING)
+                .rejectionReason("Previous rejection")
+                .buckets(List.of())
+                .build();
+
+        when(walletRepository.findById(walletId)).thenReturn(Optional.of(wallet));
+        when(walletRepository.save(any(Wallet.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WalletResponse response = walletService.approveMultiCurrencyAccess(walletId);
+
+        assertThat(response.multiCurrencyStatus()).isEqualTo(MultiCurrencyStatus.APPROVED);
+        assertThat(response.rejectionReason()).isNull();
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("Your multi-currency wallet upgrade has been approved."),
+                eq(walletId.toString()),
+                eq(NotificationType.WALLET_REQUEST),
+                eq("/app/wallet")
+        );
+    }
+
+    @Test
+    void shouldRejectMultiCurrencyAccessAndNotifyUser() {
+        UUID walletId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Wallet wallet = Wallet.builder()
+                .id(walletId)
+                .userId(userId)
+                .multiCurrencyStatus(MultiCurrencyStatus.PENDING)
+                .buckets(List.of())
+                .build();
+
+        when(walletRepository.findById(walletId)).thenReturn(Optional.of(wallet));
+        when(walletRepository.save(any(Wallet.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WalletResponse response = walletService.rejectMultiCurrencyAccess(walletId, "Incomplete KYC");
+
+        assertThat(response.multiCurrencyStatus()).isEqualTo(MultiCurrencyStatus.REJECTED);
+        assertThat(response.rejectionReason()).isEqualTo("Incomplete KYC");
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("Your multi-currency wallet upgrade request was rejected."),
+                eq(walletId.toString()),
+                eq(NotificationType.WALLET_REQUEST),
+                eq("/app/wallet")
+        );
     }
 
     @Test

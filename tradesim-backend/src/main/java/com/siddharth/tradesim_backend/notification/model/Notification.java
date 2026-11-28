@@ -35,6 +35,8 @@ public class Notification extends AuditableEntity {
 
     private String referenceId;
 
+    private String actionUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private NotificationType type;

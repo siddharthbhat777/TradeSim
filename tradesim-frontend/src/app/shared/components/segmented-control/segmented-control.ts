@@ -1,6 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChildren } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, viewChild, viewChildren } from '@angular/core';
 import { ControlValueAccessor, NgControl, FormsModule } from '@angular/forms';
-import { booleanAttribute } from '@angular/core';
 import { generateUniqueId } from '../../utils/id-generator';
 import { Dropdown } from '../dropdown/dropdown';
 
@@ -45,10 +44,12 @@ export class SegmentedControl<T = unknown> implements ControlValueAccessor {
   protected readonly touched = signal(false);
   protected readonly justSelected = signal(false);
 
+  private pendingValue: T | null = null;
   private onChange: (value: T | null) => void = () => { };
   private onTouched: () => void = () => { };
 
   readonly segmentButtons = viewChildren<ElementRef<HTMLButtonElement>>('segmentButton');
+  private readonly mobileDropdown = viewChild<Dropdown<T>>(Dropdown);
 
   protected readonly disabledState = computed(() => this.cvaDisabled());
 
@@ -83,10 +84,23 @@ export class SegmentedControl<T = unknown> implements ControlValueAccessor {
     if (this.ngControl) {
       this.ngControl.valueAccessor = this;
     }
+
+    effect(() => {
+      const opts = this.options();
+      if (this.pendingValue !== null && opts.length > 0) {
+        const index = opts.findIndex(opt => opt.value === this.pendingValue);
+        if (index !== -1) {
+          this.selectedIndex.set(index);
+          this.focusIndex.set(index);
+          this.pendingValue = null;
+        }
+      }
+    });
   }
 
   writeValue(value: T | null | undefined): void {
     if (value === null || value === undefined) {
+      this.pendingValue = null;
       this.selectedIndex.set(-1);
       return;
     }
@@ -94,6 +108,9 @@ export class SegmentedControl<T = unknown> implements ControlValueAccessor {
     this.selectedIndex.set(index);
     if (index !== -1) {
       this.focusIndex.set(index);
+      this.pendingValue = null;
+    } else {
+      this.pendingValue = value;
     }
   }
 
@@ -114,9 +131,11 @@ export class SegmentedControl<T = unknown> implements ControlValueAccessor {
 
     if (this.selectedIndex() === index) {
       if (this.required()) return;
+      this.pendingValue = null;
       this.selectedIndex.set(-1);
       this.onChange(null);
     } else {
+      this.pendingValue = null;
       this.selectedIndex.set(index);
       this.onChange(this.options()[index].value);
     }
@@ -127,11 +146,19 @@ export class SegmentedControl<T = unknown> implements ControlValueAccessor {
     setTimeout(() => this.justSelected.set(false), 300);
   }
 
-  protected onDropdownChange(value: T): void {
+  protected onDropdownChange(value: T | null): void {
     const index = this.options().findIndex(opt => opt.value === value);
     if (index !== -1) {
       this.selectIndex(index);
     } else if (value === null) {
+      if (this.required()) {
+        const current = this.currentValue();
+        if (current !== null) {
+          this.mobileDropdown()?.writeValue(current);
+        }
+        return;
+      }
+      this.pendingValue = null;
       this.selectedIndex.set(-1);
       this.onChange(null);
       this.markTouched();

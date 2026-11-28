@@ -3,6 +3,8 @@ package com.siddharth.tradesim_backend.risk.service;
 import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.model.Exchange;
 import com.siddharth.tradesim_backend.forex.service.ForexService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderSide;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.enums.OrderType;
@@ -47,12 +49,15 @@ public class LiquidationService {
     private final MarketStateService marketStateService;
     private final ExchangeRepository exchangeRepository;
     private final ForexService forexService;
+    private final NotificationService notificationService;
     private final Set<UUID> liquidatingUsers = ConcurrentHashMap.newKeySet();
 
     public void liquidateUser(UUID userId) {
         if (!liquidatingUsers.add(userId)) {
             return;
         }
+
+        int totalSharesLiquidated = 0;
 
         try {
             List<Position> positions = positionRepository.findByUserId(userId);
@@ -68,6 +73,7 @@ public class LiquidationService {
                 return loss2.compareTo(loss1);
             });
 
+            outer:
             for (Position position : positions) {
 
                 if (position.getQuantity() <= 0) continue;
@@ -79,7 +85,7 @@ public class LiquidationService {
                     }
 
                     if (!shouldLiquidate(tradingAccount)) {
-                        return;
+                        break outer;
                     }
 
                     boolean hasExecutableLiquidity = orderBookManager.withLock(
@@ -113,9 +119,11 @@ public class LiquidationService {
                             .build();
 
                     orderRepository.save(liquidationOrder);
-                    orderMatchingEngine.match(liquidationOrder);
+                    orderMatchingEngine.matchForLiquidation(liquidationOrder);
 
                     int executedQuantity = liquidationOrder.getQuantity() - liquidationOrder.getRemainingQuantity();
+                    totalSharesLiquidated += executedQuantity;
+
                     if (liquidationOrder.getRemainingQuantity() > 0) {
                         orderLifecycleService.cancelOrder(liquidationOrder);
                     }
@@ -124,6 +132,16 @@ public class LiquidationService {
                         break;
                     }
                 }
+            }
+
+            if (totalSharesLiquidated > 0) {
+                notificationService.notifyUser(
+                        userId,
+                        "Margin liquidation triggered: " + totalSharesLiquidated + " share(s) were automatically sold to restore your maintenance margin.",
+                        userId.toString(),
+                        NotificationType.MARGIN_LIQUIDATION,
+                        "/app/portfolio"
+                );
             }
         } finally {
             liquidatingUsers.remove(userId);

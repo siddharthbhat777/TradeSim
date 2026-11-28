@@ -20,20 +20,17 @@ export class DataSyncService {
   connect(): void {
     if (this.rxStomp) return;
 
+    const token = this.authService.getAccessToken();
+    if (!token) return;
+
     this.rxStomp = new RxStomp();
 
     const wsUrl = environment.apiBaseURL.replace(/^http/, 'ws') + '/ws';
 
     this.rxStomp.configure({
       brokerURL: wsUrl,
-      beforeConnect: (stompClient: any): Promise<void> => {
-        return new Promise<void>((resolve) => {
-          const token = this.authService.getAccessToken();
-          stompClient.connectHeaders = {
-            Authorization: `Bearer ${token}`
-          };
-          resolve();
-        });
+      connectHeaders: {
+        Authorization: `Bearer ${token}`
       },
       heartbeatIncoming: 0,
       heartbeatOutgoing: 20000,

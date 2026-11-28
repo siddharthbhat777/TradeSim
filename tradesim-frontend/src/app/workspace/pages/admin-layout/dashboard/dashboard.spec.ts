@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { Dashboard } from './dashboard';
 import { UserService } from '../../../../services/user/user-service';
@@ -10,6 +10,7 @@ import { IpoService } from '../../../../services/ipo/ipo-service';
 import { ListingService } from '../../../../services/listing/listing-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
 import { MarketIndexService } from '../../../../services/market-index/market-index-service';
+import { DataSyncService, SyncEvent } from '../../../../services/data-sync/data-sync-service';
 import { UserListResponse } from '../../../../models/user';
 import { CompanyResponse } from '../../../../models/company';
 import { Exchange } from '../../../../models/exchange';
@@ -28,6 +29,7 @@ describe('Dashboard', () => {
   let component: Dashboard;
   let fixture: ComponentFixture<Dashboard>;
   let router: Router;
+  let syncEvents$: Subject<SyncEvent>;
 
   const mockUsers: UserListResponse[] = [
     {
@@ -179,6 +181,8 @@ describe('Dashboard', () => {
   });
 
   beforeEach(async () => {
+    syncEvents$ = new Subject<SyncEvent>();
+
     userServiceMock = {
       getAllUsers: vi.fn().mockReturnValue(of(mockUsers))
     };
@@ -211,7 +215,8 @@ describe('Dashboard', () => {
         { provide: IpoService, useValue: ipoServiceMock },
         { provide: ListingService, useValue: listingServiceMock },
         { provide: WalletService, useValue: walletServiceMock },
-        { provide: MarketIndexService, useValue: marketIndexServiceMock }
+        { provide: MarketIndexService, useValue: marketIndexServiceMock },
+        { provide: DataSyncService, useValue: { syncEvents$ } }
       ]
     }).compileComponents();
 
@@ -244,6 +249,14 @@ describe('Dashboard', () => {
     expect(actions.map(a => a.type)).toContain('Listing');
     expect(actions.map(a => a.type)).toContain('IPO');
     expect(actions.map(a => a.type)).toContain('Wallet');
+  });
+
+  it('should reload dashboard data on sync events', () => {
+    listingServiceMock.getPendingExchangeRequests.mockClear();
+
+    syncEvents$.next({ type: 'LISTING_UPDATE' });
+
+    expect(listingServiceMock.getPendingExchangeRequests).toHaveBeenCalledTimes(1);
   });
 
   it('should return correct badge color according to action type', () => {

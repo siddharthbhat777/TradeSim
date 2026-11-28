@@ -25,6 +25,8 @@ import com.siddharth.tradesim_backend.ipo.model.dto.IpoSubscriptionResponse;
 import com.siddharth.tradesim_backend.ipo.repository.IpoOfferRepository;
 import com.siddharth.tradesim_backend.ipo.repository.IpoSubscriptionRepository;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.position.PositionRepository;
 import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.stock.StockRepository;
@@ -39,7 +41,6 @@ import com.siddharth.tradesim_backend.wallet.model.Wallet;
 import com.siddharth.tradesim_backend.wallet.model.WalletBucket;
 import com.siddharth.tradesim_backend.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,7 +66,7 @@ public class IpoService {
     private final ExchangeRepository exchangeRepository;
     private final ForexService forexService;
     private final FxFeeService fxFeeService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final NotificationService notificationService;
 
     @Transactional
     public IpoOfferResponse submitIpoOffer(UUID companyId, UUID stockId, UUID actingUserId, CreateIpoOfferRequest request) {
@@ -97,7 +98,7 @@ public class IpoService {
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
 
-        messagingTemplate.convertAndSend("/topic/admin-sync", "{\"type\": \"IPO_UPDATE\"}");
+        notificationService.publishAdminSync("IPO_UPDATE");
 
         return toOfferResponse(saved);
     }
@@ -138,7 +139,7 @@ public class IpoService {
         }
 
         validateOfferWindow(ipoOffer.getSubscriptionStartAt(), ipoOffer.getSubscriptionEndAt());
-        validateStockForIpo(ipoOffer.getCompanyId(), ipoOffer.getStockId());
+        Stock stock = validateStockForIpo(ipoOffer.getCompanyId(), ipoOffer.getStockId());
 
         ipoOffer.setStatus(IpoOfferStatus.SUBSCRIPTION_OPEN);
         ipoOffer.setReviewedByUserId(adminUserId);
@@ -146,12 +147,22 @@ public class IpoService {
         ipoOffer.setRejectionReason(null);
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.notifyUser(
+                ipoOffer.getSubmittedByUserId(),
+                "Your IPO offer for " + stock.getSymbol() + " has been approved.",
+                ipoOffer.getId().toString(),
+                NotificationType.IPO_REQUEST,
+                "/app/representative/" + ipoOffer.getCompanyId() + "/ipo?tab=OVERVIEW"
+        );
+
         return toOfferResponse(saved);
     }
 
     @Transactional
     public IpoOfferResponse rejectIpoOffer(UUID ipoOfferId, String rejectionReason, UUID adminUserId) {
         IpoOffer ipoOffer = findPendingIpoOffer(ipoOfferId);
+        Stock stock = stockRepository.findById(ipoOffer.getStockId()).orElseThrow(() -> StockException.notFound("Stock not found"));
 
         ipoOffer.setStatus(IpoOfferStatus.REJECTED);
         ipoOffer.setReviewedByUserId(adminUserId);
@@ -159,6 +170,15 @@ public class IpoService {
         ipoOffer.setRejectionReason(rejectionReason);
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.notifyUser(
+                ipoOffer.getSubmittedByUserId(),
+                "Your IPO offer for " + stock.getSymbol() + " has been rejected.",
+                ipoOffer.getId().toString(),
+                NotificationType.IPO_REQUEST,
+                "/app/representative/" + ipoOffer.getCompanyId() + "/ipo?tab=HISTORY"
+        );
+
         return toOfferResponse(saved);
     }
 
@@ -379,6 +399,35 @@ public class IpoService {
         ipoOffer.setFinalizedAt(Instant.now());
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.notifyUser(
+                ipoOffer.getSubmittedByUserId(),
+                "Your IPO offer for " + stock.getSymbol() + " has been finalized.",
+                ipoOffer.getId().toString(),
+                NotificationType.IPO_REQUEST,
+                "/app/representative/" + ipoOffer.getCompanyId() + "/ipo?tab=HISTORY"
+        );
+
+        for (IpoSubscription winningSubscription : winningSubscriptions) {
+            notificationService.notifyUser(
+                    winningSubscription.getUserId(),
+                    "Congratulations! You were allotted " + ipoOffer.getSharesPerAllottee() + " shares in the " + stock.getSymbol() + " IPO.",
+                    winningSubscription.getId().toString(),
+                    NotificationType.IPO_ALLOTMENT,
+                    "/app/ipo?tab=APPLIED"
+            );
+        }
+
+        for (IpoSubscription losingSubscription : losingSubscriptions) {
+            notificationService.notifyUser(
+                    losingSubscription.getUserId(),
+                    "You were not allotted shares in the " + stock.getSymbol() + " IPO. Your locked funds have been released.",
+                    losingSubscription.getId().toString(),
+                    NotificationType.IPO_ALLOTMENT,
+                    "/app/ipo?tab=APPLIED"
+            );
+        }
+
         return toOfferResponse(saved);
     }
 
@@ -423,10 +472,6 @@ public class IpoService {
         }
 
         exchangeService.assertExchangeActive(stock.getExchangeId());
-
-        if (stock.getTotalIssuedShares() != null || stock.getTradableFloatShares() != null) {
-            throw IpoException.conflict("Initial share allocation has already been applied to this stock");
-        }
 
         return stock;
     }

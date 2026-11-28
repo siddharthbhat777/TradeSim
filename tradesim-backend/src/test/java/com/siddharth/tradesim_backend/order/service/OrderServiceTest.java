@@ -10,6 +10,8 @@ import com.siddharth.tradesim_backend.exchange.model.Exchange;
 import com.siddharth.tradesim_backend.forex.service.ForexService;
 import com.siddharth.tradesim_backend.forex.service.FxFeeService;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderSide;
 import com.siddharth.tradesim_backend.order.enums.OrderType;
 import com.siddharth.tradesim_backend.order.enums.TimeInForce;
@@ -74,6 +76,7 @@ class OrderServiceTest {
     private OrderLifecycleService orderLifecycleService;
     private MarketStateService marketStateService;
     private ForexService forexService;
+    private NotificationService notificationService;
 
     private UUID userId;
     private UUID stockId;
@@ -98,6 +101,7 @@ class OrderServiceTest {
         forexService = mock(ForexService.class);
         FxFeeService fxFeeService = mock(FxFeeService.class);
         FillRepository fillRepository = mock(FillRepository.class);
+        notificationService = mock(NotificationService.class);
 
         orderService = new OrderService(
                 authRepository,
@@ -116,7 +120,8 @@ class OrderServiceTest {
                 marketStateService,
                 forexService,
                 fxFeeService,
-                fillRepository
+                fillRepository,
+                notificationService
         );
 
         userId = UUID.randomUUID();
@@ -126,6 +131,13 @@ class OrderServiceTest {
         ReentrantLock lock = new ReentrantLock();
         when(orderBookManager.getLock(any())).thenReturn(lock);
         when(fxFeeService.calculateConversionFee(any(), any(), any())).thenReturn(BigDecimal.ZERO);
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
+            Order o = invocation.getArgument(0);
+            if (o.getId() == null) {
+                o.setId(UUID.randomUUID());
+            }
+            return o;
+        });
     }
 
     private void mockActiveUserAndStock(TradingAccount tradingAccount, Stock stock, MultiCurrencyStatus status) {
@@ -144,6 +156,7 @@ class OrderServiceTest {
         when(stock.getStatus()).thenReturn(StockStatus.ACTIVE);
         when(stock.getExchangeId()).thenReturn(exchangeId);
         when(stock.getId()).thenReturn(stockId);
+        when(stock.getSymbol()).thenReturn("AAPL");
         doNothing().when(exchangeService).assertTradingAllowed(exchangeId);
 
         Exchange exchange = mock(Exchange.class);
@@ -272,6 +285,13 @@ class OrderServiceTest {
                         && order.getTimeInForce() == TimeInForce.IOC
                         && order.getRemainingQuantity() == 6
         ));
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("Your IOC BUY order for AAPL could not be completely filled. 6 unfilled share(s) were cancelled."),
+                anyString(),
+                eq(NotificationType.ORDER_CANCELLED),
+                eq("/app/order")
+        );
     }
 
     @Test

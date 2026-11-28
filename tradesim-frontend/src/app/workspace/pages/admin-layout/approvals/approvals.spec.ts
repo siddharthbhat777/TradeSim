@@ -1,18 +1,22 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { Approvals } from './approvals';
 import { ListingService } from '../../../../services/listing/listing-service';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
 import { UserService } from '../../../../services/user/user-service';
+import { DataSyncService, SyncEvent } from '../../../../services/data-sync/data-sync-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
 
 describe('Approvals', () => {
   let component: Approvals;
   let fixture: ComponentFixture<Approvals>;
+  let syncEvents$: Subject<SyncEvent>;
+  let listingServiceMock: any;
+  let ipoServiceMock: any;
 
   beforeAll(() => {
     Object.defineProperty(window, 'matchMedia', {
@@ -31,20 +35,22 @@ describe('Approvals', () => {
   });
 
   beforeEach(async () => {
+    syncEvents$ = new Subject<SyncEvent>();
+    listingServiceMock = { getPendingExchangeRequests: vi.fn().mockReturnValue(of([])) };
+    ipoServiceMock = {
+      getPendingIpos: vi.fn().mockReturnValue(of([])),
+      getReadyIpos: vi.fn().mockReturnValue(of([]))
+    };
+
     await TestBed.configureTestingModule({
       imports: [Approvals],
       providers: [
         provideRouter([]),
-        { provide: ListingService, useValue: { getPendingExchangeRequests: vi.fn().mockReturnValue(of([])) } },
-        {
-          provide: IpoService,
-          useValue: {
-            getPendingIpos: vi.fn().mockReturnValue(of([])),
-            getReadyIpos: vi.fn().mockReturnValue(of([]))
-          }
-        },
+        { provide: ListingService, useValue: listingServiceMock },
+        { provide: IpoService, useValue: ipoServiceMock },
         { provide: WalletService, useValue: { getPendingMultiCurrencyRequests: vi.fn().mockReturnValue(of([])) } },
         { provide: UserService, useValue: { getAllUsers: vi.fn().mockReturnValue(of([])) } },
+        { provide: DataSyncService, useValue: { syncEvents$ } },
         { provide: ToastService, useValue: { success: vi.fn(), danger: vi.fn() } },
         { provide: DialogService, useValue: { open: vi.fn() } }
       ]
@@ -86,5 +92,21 @@ describe('Approvals', () => {
     component.onWalletProcessed('wal-1');
     expect(component.wallets().length).toBe(1);
     expect(component.wallets()[0].id).toBe('wal-2');
+  });
+
+  it('should silently reload data when admin sync event arrives', () => {
+    listingServiceMock.getPendingExchangeRequests.mockClear();
+
+    syncEvents$.next({ type: 'LISTING_UPDATE' });
+
+    expect(listingServiceMock.getPendingExchangeRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('should refresh ready IPOs when switching to IPO tab', () => {
+    ipoServiceMock.getReadyIpos.mockClear();
+
+    component.tabControl.setValue('IPO');
+
+    expect(ipoServiceMock.getReadyIpos).toHaveBeenCalledTimes(1);
   });
 });

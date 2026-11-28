@@ -10,6 +10,8 @@ import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.auth.service.OtpService;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
@@ -32,6 +34,7 @@ public class UserService {
     private final CompanyRepresentativeAssignmentRepository companyRepresentativeAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public List<UserListResponse> fetchAllUsers() {
@@ -164,8 +167,23 @@ public class UserService {
             }
         }
 
+        Role previousRole = user.getRole();
         user.setRole(role);
         User saved = authRepository.save(user);
+
+        if (previousRole != role) {
+            String message = role == Role.COMPANY_REPRESENTATIVE
+                    ? "You have been promoted to Company Representative. Your workspace permissions have been updated."
+                    : "Your account role has been changed to User. Your workspace permissions have been updated.";
+
+            notificationService.notifyUser(
+                    saved.getId(),
+                    message,
+                    saved.getId().toString(),
+                    NotificationType.ROLE_CHANGE,
+                    "/app/portfolio"
+            );
+        }
 
         return new ChangeUserRoleResponse(saved.getId(), saved.getUsername(), saved.getEmail(), saved.getRole(), saved.getAccountStatus());
     }

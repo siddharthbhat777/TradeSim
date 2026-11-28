@@ -14,7 +14,8 @@
     </app-listing-approvals>
     } @else if (tabControl.value === 'IPO') {
     <app-ipo-approvals [pendingData]="iposPending()" [readyData]="iposReady()" [isLoading]="isLoading()"
-        (processed)="onIpoProcessed($event)" (finalized)="onIpoFinalized($event)">
+        (processed)="onIpoProcessed($event)" (finalized)="onIpoFinalized($event)"
+        (readyTabSelected)="refreshReadyIpos()">
     </app-ipo-approvals>
     } @else if (tabControl.value === 'Wallet') {
     <app-wallet-approvals [data]="wallets()" [users]="users()" [isLoading]="isLoading()"

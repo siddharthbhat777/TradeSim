@@ -30,7 +30,8 @@
 @if (enableDropdownOnMobile()) {
 <div class="segmented__mobile-dropdown">
     <app-dropdown [options]="dropdownOptions()" [ngModel]="currentValue()" (ngModelChange)="onDropdownChange($event)"
-        [size]="size()" [fullWidth]="true" [disabled]="disabledState()" [showErrors]="false" [ariaLabel]="ariaLabel()">
+        [size]="size()" [fullWidth]="true" [disabled]="disabledState()" [showErrors]="false" [ariaLabel]="ariaLabel()"
+        [placeholder]="label() || ariaLabel() || 'Select option'">
         <ng-template #optionTemplate let-option>
             <span class="dropdown-segment-option">
                 <span class="dropdown-segment-text">{{ option.originalLabel }}</span>

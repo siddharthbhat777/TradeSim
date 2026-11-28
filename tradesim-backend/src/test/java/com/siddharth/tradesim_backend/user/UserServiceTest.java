@@ -9,6 +9,8 @@ import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.service.OtpService;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
@@ -34,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +60,9 @@ class UserServiceTest {
 
     @Mock
     private OtpService otpService;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private UserService userService;
@@ -292,7 +298,7 @@ class UserServiceTest {
     }
 
     @Test
-    void shouldChangeRoleFromUserToCompanyRepresentative() {
+    void shouldChangeRoleFromUserToCompanyRepresentativeAndNotifyUser() {
         UUID userId = UUID.randomUUID();
 
         User user = User.builder()
@@ -310,6 +316,61 @@ class UserServiceTest {
 
         assertEquals(Role.COMPANY_REPRESENTATIVE, user.getRole());
         verify(authRepository).save(user);
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("You have been promoted to Company Representative. Your workspace permissions have been updated."),
+                eq(userId.toString()),
+                eq(NotificationType.ROLE_CHANGE),
+                eq("/app/portfolio")
+        );
+    }
+
+    @Test
+    void shouldDemoteCompanyRepresentativeToUserAndNotifyUser() {
+        UUID userId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .username("rep1")
+                .email("rep1@example.com")
+                .role(Role.COMPANY_REPRESENTATIVE)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(companyRepresentativeAssignmentRepository.existsByUserIdAndStatus(userId, CompanyRepresentativeAssignmentStatus.ACTIVE)).thenReturn(false);
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        userService.changeRole(userId, Role.USER);
+
+        assertEquals(Role.USER, user.getRole());
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("Your account role has been changed to User. Your workspace permissions have been updated."),
+                eq(userId.toString()),
+                eq(NotificationType.ROLE_CHANGE),
+                eq("/app/portfolio")
+        );
+    }
+
+    @Test
+    void shouldNotNotifyWhenRoleIsUnchanged() {
+        UUID userId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .username("normal1")
+                .email("normal1@example.com")
+                .role(Role.USER)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        userService.changeRole(userId, Role.USER);
+
+        verify(notificationService, never()).notifyUser(any(), any(), any(), any(), any());
     }
 
     @Test

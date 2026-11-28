@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OrderService } from '../../../services/order/order-service';
 import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
+import { NotificationService } from '../../../services/notification/notification-service';
 import { OrderHistoryResponse } from '../../../models/order';
 import { Card } from '../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../shared/components/table/table';
@@ -50,7 +52,9 @@ export class Order implements OnInit {
   private readonly orderService = inject(OrderService);
   private readonly toastService = inject(ToastService);
   private readonly tradingAccountService = inject(TradingAccountService);
+  private readonly notificationService = inject(NotificationService);
   private readonly dialogService = inject(DialogService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
   readonly allOrders = this.orderService.orders;
@@ -241,6 +245,14 @@ export class Order implements OnInit {
     }
 
     this.orderService.loadOrders();
+
+    this.notificationService.notificationEvents$.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(event => {
+      if (['ORDER_FILLED', 'ORDER_CANCELLED', 'MARGIN_LIQUIDATION'].includes(event.type)) {
+        this.orderService.loadOrders();
+      }
+    });
   }
 
   openFilterDrawer(): void {

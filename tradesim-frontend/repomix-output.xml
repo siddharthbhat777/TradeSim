@@ -1,0 +1,536 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+public/
+  favicon.svg
+src/
+  app/
+    constants/
+      auth.ts
+      http-context.ts
+    design-system/
+      design-system.html
+      design-system.scss
+      design-system.ts
+    guards/
+      admin.ts
+      auth.ts
+      representative.ts
+      user.ts
+    interceptors/
+      auth-token-interceptor.ts
+      error-interceptor.ts
+      loading-interceptor.ts
+    marketing/
+      components/
+        auth/
+          auth.html
+          auth.scss
+          auth.spec.ts
+          auth.ts
+      pages/
+        landing-page/
+          cta/
+            cta.html
+            cta.scss
+            cta.ts
+          hero/
+            hero.html
+            hero.scss
+            hero.ts
+          infrastructure/
+            infrastructure.html
+            infrastructure.scss
+            infrastructure.ts
+          mechanics/
+            mechanics.html
+            mechanics.scss
+            mechanics.ts
+          landing-page.html
+          landing-page.scss
+          landing-page.spec.ts
+          landing-page.ts
+    models/
+      auth-user.ts
+      company.ts
+      exchange.ts
+      forex.ts
+      ipo.ts
+      ledger.ts
+      listing.ts
+      login-request.ts
+      login-response.ts
+      market-index.ts
+      notification.ts
+      order.ts
+      portfolio.ts
+      position.ts
+      register-request.ts
+      risk.ts
+      stock.ts
+      trading-account.ts
+      user.ts
+      wallet.ts
+    services/
+      auth/
+        auth-service.spec.ts
+        auth-service.ts
+      company/
+        company-service.spec.ts
+        company-service.ts
+      data-sync/
+        data-sync-service.spec.ts
+        data-sync-service.ts
+      exchange/
+        exchange-service.spec.ts
+        exchange-service.ts
+      forex/
+        forex-service.spec.ts
+        forex-service.ts
+      ipo/
+        ipo-service.spec.ts
+        ipo-service.ts
+      ledger/
+        ledger-service.spec.ts
+        ledger-service.ts
+      listing/
+        listing-service.spec.ts
+        listing-service.ts
+      market-index/
+        market-index-service.spec.ts
+        market-index-service.ts
+      notification/
+        notification-service.spec.ts
+        notification-service.ts
+      order/
+        order-service.spec.ts
+        order-service.ts
+      portfolio/
+        portfolio-service.spec.ts
+        portfolio-service.ts
+      position/
+        position-service.spec.ts
+        position-service.ts
+      risk/
+        risk-service.spec.ts
+        risk-service.ts
+      stock/
+        stock-service.spec.ts
+        stock-service.ts
+      trading-account/
+        trading-account-service.spec.ts
+        trading-account-service.ts
+      user/
+        user-service.spec.ts
+        user-service.ts
+      wallet/
+        wallet-service.spec.ts
+        wallet-service.ts
+      global-error-handler.ts
+      theme-service.ts
+    shared/
+      components/
+        alert/
+          alert.html
+          alert.scss
+          alert.ts
+        badge/
+          badge.html
+          badge.scss
+          badge.ts
+        button/
+          button.html
+          button.scss
+          button.ts
+        card/
+          card.html
+          card.scss
+          card.ts
+        charts/
+          area-chart/
+            area-chart.html
+            area-chart.scss
+            area-chart.ts
+          candlestick-chart/
+            candlestick-chart.html
+            candlestick-chart.scss
+            candlestick-chart.ts
+          legend/
+            legend.html
+            legend.scss
+            legend.ts
+          pie-chart-container/
+            pie-chart/
+              pie-chart.html
+              pie-chart.scss
+              pie-chart.ts
+            pie-chart-container.html
+            pie-chart-container.scss
+            pie-chart-container.ts
+        checkbox/
+          checkbox-group/
+            checkbox-group.html
+            checkbox-group.scss
+            checkbox-group.ts
+          checkbox.html
+          checkbox.scss
+          checkbox.ts
+        dialog/
+          dialog.html
+          dialog.scss
+          dialog.service.ts
+          dialog.ts
+        drawer/
+          drawer.html
+          drawer.scss
+          drawer.ts
+        dropdown/
+          dropdown.html
+          dropdown.scss
+          dropdown.ts
+        empty-state/
+          empty-state.html
+          empty-state.scss
+          empty-state.ts
+        input/
+          input.html
+          input.scss
+          input.ts
+        loaders/
+          inline-loader/
+            inline-loader.html
+            inline-loader.scss
+            inline-loader.ts
+          loader/
+            loader.html
+            loader.scss
+            loader.service.ts
+            loader.ts
+          skeleton/
+            skeleton.html
+            skeleton.scss
+            skeleton.ts
+        logo/
+          logo.html
+          logo.scss
+          logo.ts
+        modal/
+          modal.html
+          modal.scss
+          modal.ts
+        number-stepper/
+          number-stepper.html
+          number-stepper.scss
+          number-stepper.ts
+        pagination/
+          pagination.html
+          pagination.scss
+          pagination.ts
+        price-indicator/
+          price-indicator.html
+          price-indicator.scss
+          price-indicator.ts
+        segmented-control/
+          segmented-control.html
+          segmented-control.scss
+          segmented-control.ts
+        slider/
+          slider.html
+          slider.scss
+          slider.ts
+        table/
+          table.html
+          table.scss
+          table.ts
+        toast/
+          toast.html
+          toast.scss
+          toast.service.ts
+          toast.ts
+        toggle/
+          toggle.html
+          toggle.scss
+          toggle.ts
+        tooltip/
+          tooltip.html
+          tooltip.scss
+          tooltip.ts
+      directives/
+        input.ts
+      pipes/
+        country-name-pipe.ts
+        format-currency-pipe.ts
+        time-ago-pipe.ts
+      utils/
+        http-context.ts
+        id-generator.ts
+    workspace/
+      components/
+        fund-manager/
+          fund-manager.html
+          fund-manager.scss
+          fund-manager.spec.ts
+          fund-manager.ts
+      pages/
+        admin-layout/
+          approvals/
+            ipo-approvals/
+              ipo-approvals.html
+              ipo-approvals.scss
+              ipo-approvals.spec.ts
+              ipo-approvals.ts
+            listing-approvals/
+              listing-approvals.html
+              listing-approvals.scss
+              listing-approvals.spec.ts
+              listing-approvals.ts
+            wallet-approvals/
+              wallet-approvals.html
+              wallet-approvals.scss
+              wallet-approvals.spec.ts
+              wallet-approvals.ts
+            approvals.html
+            approvals.scss
+            approvals.spec.ts
+            approvals.ts
+          companies/
+            company-details/
+              company-details.html
+              company-details.scss
+              company-details.spec.ts
+              company-details.ts
+            companies.html
+            companies.scss
+            companies.spec.ts
+            companies.ts
+          dashboard/
+            dashboard.html
+            dashboard.scss
+            dashboard.spec.ts
+            dashboard.ts
+          market/
+            exchange-slate/
+              exchange-slate.html
+              exchange-slate.scss
+              exchange-slate.spec.ts
+              exchange-slate.ts
+            forex-and-fees/
+              forex-and-fees.html
+              forex-and-fees.scss
+              forex-and-fees.spec.ts
+              forex-and-fees.ts
+            market-indices/
+              market-indices.html
+              market-indices.scss
+              market-indices.spec.ts
+              market-indices.ts
+            stock-controls/
+              stock-controls.html
+              stock-controls.scss
+              stock-controls.spec.ts
+              stock-controls.ts
+            market.html
+            market.scss
+            market.spec.ts
+            market.ts
+          users/
+            users.html
+            users.scss
+            users.spec.ts
+            users.ts
+          admin-layout.html
+          admin-layout.scss
+          admin-layout.spec.ts
+          admin-layout.ts
+          admin.routes.ts
+        ipo/
+          applied-ipos/
+            applied-ipos.html
+            applied-ipos.scss
+            applied-ipos.spec.ts
+            applied-ipos.ts
+          ongoing-ipos/
+            ongoing-ipos.html
+            ongoing-ipos.scss
+            ongoing-ipos.spec.ts
+            ongoing-ipos.ts
+          upcoming-ipos/
+            upcoming-ipos.html
+            upcoming-ipos.scss
+            upcoming-ipos.spec.ts
+            upcoming-ipos.ts
+          ipo.html
+          ipo.scss
+          ipo.spec.ts
+          ipo.ts
+        market/
+          clock/
+            clock.html
+            clock.scss
+            clock.spec.ts
+            clock.ts
+          stock-details/
+            fund-manager-modal/
+              fund-manager-modal.html
+              fund-manager-modal.scss
+              fund-manager-modal.spec.ts
+              fund-manager-modal.ts
+            order-review-modal/
+              order-review-modal.html
+              order-review-modal.scss
+              order-review-modal.spec.ts
+              order-review-modal.ts
+            order-ticket/
+              order-ticket.html
+              order-ticket.scss
+              order-ticket.spec.ts
+              order-ticket.ts
+            stock-header/
+              stock-header.html
+              stock-header.scss
+              stock-header.spec.ts
+              stock-header.ts
+            stock-details.html
+            stock-details.scss
+            stock-details.spec.ts
+            stock-details.ts
+          market.html
+          market.scss
+          market.spec.ts
+          market.ts
+        not-found/
+          not-found.html
+          not-found.scss
+          not-found.spec.ts
+          not-found.ts
+        order/
+          order.html
+          order.scss
+          order.spec.ts
+          order.ts
+        portfolio/
+          allocation/
+            allocation.html
+            allocation.scss
+            allocation.spec.ts
+            allocation.ts
+          history-chart/
+            history-chart.html
+            history-chart.scss
+            history-chart.spec.ts
+            history-chart.ts
+          holdings-table/
+            holdings-table.html
+            holdings-table.scss
+            holdings-table.spec.ts
+            holdings-table.ts
+          summary/
+            summary.html
+            summary.scss
+            summary.spec.ts
+            summary.ts
+          portfolio.html
+          portfolio.scss
+          portfolio.spec.ts
+          portfolio.ts
+        representative-layout/
+          ipo/
+            ipo.html
+            ipo.scss
+            ipo.spec.ts
+            ipo.ts
+          listing/
+            listing.html
+            listing.scss
+            listing.spec.ts
+            listing.ts
+          overview/
+            overview.html
+            overview.scss
+            overview.spec.ts
+            overview.ts
+          team/
+            team.html
+            team.scss
+            team.spec.ts
+            team.ts
+          representative-layout.html
+          representative-layout.scss
+          representative-layout.spec.ts
+          representative-layout.ts
+          representative.routes.ts
+        settings/
+          settings.html
+          settings.scss
+          settings.spec.ts
+          settings.ts
+        wallet/
+          wallet.html
+          wallet.scss
+          wallet.spec.ts
+          wallet.ts
+      workspace.html
+      workspace.routes.ts
+      workspace.scss
+      workspace.spec.ts
+      workspace.ts
+    app.config.ts
+    app.html
+    app.routes.ts
+    app.scss
+    app.spec.ts
+    app.ts
+  environment/
+    environment.ts
+  index.html
+  main.ts
+  styles.scss
+.editorconfig
+.gitignore
+.prettierrc
+angular.json
+package.json
+README.md
+tsconfig.app.json
+tsconfig.json
+tsconfig.spec.json
+</directory_structure>

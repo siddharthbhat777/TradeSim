@@ -1,11 +1,12 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal, NgZone } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RxStomp } from '@stomp/rx-stomp';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { AuthService } from '../auth/auth-service';
 import { environment } from '../../../environment/environment';
 import { AppNotification } from '../../models/notification';
+import { skipInterceptors } from '../../shared/utils/http-context';
 
 @Injectable({
   providedIn: 'root'
@@ -13,17 +14,21 @@ import { AppNotification } from '../../models/notification';
 export class NotificationService {
   private readonly authService = inject(AuthService);
   private readonly http = inject(HttpClient);
+  private readonly ngZone = inject(NgZone);
 
   private rxStomp: RxStomp | null = null;
   private topicSubscription?: Subscription;
 
   readonly notifications = signal<AppNotification[]>([]);
   readonly unreadCount = computed(() => this.notifications().filter(n => !n.isRead).length);
+  readonly notificationEvents$ = new Subject<AppNotification>();
 
   private readonly apiUrl = `${environment.apiBaseURL}/notifications`;
 
   fetchHistory() {
-    return this.http.get<AppNotification[]>(`${this.apiUrl}/admin`).pipe(
+    return this.http.get<AppNotification[]>(this.apiUrl, {
+      context: skipInterceptors({ loader: true, toast: true })
+    }).pipe(
       tap((history) => {
         this.notifications.set(history);
       })
@@ -33,23 +38,16 @@ export class NotificationService {
   connect(): void {
     if (this.rxStomp) return;
 
-    this.rxStomp = new RxStomp();
+    const token = this.authService.getAccessToken();
+    if (!token) return;
 
-    const wsUrl = environment.apiBaseURL
-      .replace('http://', 'ws://')
-      .replace('https://', 'wss://')
-      .replace('/api', '/ws');
+    this.rxStomp = new RxStomp();
+    const wsUrl = environment.apiBaseURL.replace(/^http/, 'ws') + '/ws';
 
     this.rxStomp.configure({
       brokerURL: wsUrl,
-      beforeConnect: (stompClient: any): Promise<void> => {
-        return new Promise<void>((resolve) => {
-          const token = this.authService.getAccessToken();
-          stompClient.connectHeaders = {
-            Authorization: `Bearer ${token}`
-          };
-          resolve();
-        });
+      connectHeaders: {
+        Authorization: `Bearer ${token}`
       },
       heartbeatIncoming: 0,
       heartbeatOutgoing: 20000,
@@ -58,14 +56,12 @@ export class NotificationService {
 
     this.rxStomp.activate();
 
-    this.topicSubscription = this.rxStomp.watch('/user/queue/admin-alerts').subscribe((message) => {
-      const payload: AppNotification = JSON.parse(message.body);
-
-      if (!payload.createdAt) {
-        payload.createdAt = new Date().toISOString();
-      }
-
-      this.notifications.update(prev => [payload, ...prev]);
+    this.topicSubscription = this.rxStomp.watch('/user/queue/alerts').subscribe((message) => {
+      this.ngZone.run(() => {
+        const payload: AppNotification = JSON.parse(message.body);
+        this.notifications.update(prev => [payload, ...prev]);
+        this.notificationEvents$.next(payload);
+      });
     });
   }
 
@@ -76,16 +72,23 @@ export class NotificationService {
     this.notifications.set([]);
   }
 
+  triggerEvent(notif: AppNotification): void {
+    this.notificationEvents$.next(notif);
+  }
+
   markAsRead(id: string) {
     this.notifications.update(prev =>
       prev.map(n => n.id === id ? { ...n, isRead: true } : n)
     );
-
-    return this.http.put(`${this.apiUrl}/${id}/read`, {}).subscribe();
+    return this.http.put(`${this.apiUrl}/${id}/read`, {}, {
+      context: skipInterceptors({ loader: true, toast: true })
+    }).subscribe();
   }
 
   clearAll() {
     this.notifications.set([]);
-    return this.http.delete(`${this.apiUrl}/admin/clear`).subscribe();
+    return this.http.delete(`${this.apiUrl}/clear`, {
+      context: skipInterceptors({ loader: true, toast: true })
+    }).subscribe();
   }
 }

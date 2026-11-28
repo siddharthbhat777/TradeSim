@@ -20,6 +20,20 @@
                     [required]="true"></app-segmented-control>
             </div>
 
+            @if (orderSide() === 'SELL') {
+            <div class="order-panel__holdings-bar" [class.order-panel__holdings-bar--zero]="availableShares() === 0">
+                <div class="holdings-info">
+                    <span class="holdings-label">Available Shares</span>
+                    <strong class="holdings-count" [class.holdings-count--zero]="availableShares() === 0">
+                        {{ availableShares() | number }}
+                    </strong>
+                </div>
+                @if (availableShares() > 0) {
+                <button type="button" class="max-btn" (click)="setMaxQuantity()">MAX</button>
+                }
+            </div>
+            }
+
             <div class="order-panel__field">
                 <div class="field-label-row">
                     <span class="field-label">Quantity</span>
@@ -33,7 +47,7 @@
                 <app-input label="Limit Price">
                     <input appInput type="number" step="0.05" [(ngModel)]="limitPrice"
                         placeholder="Enter limit price" />
-                    <span suffix>USD</span>
+                    <span suffix>{{ stock().currency }}</span>
                 </app-input>
             </div>
             }
@@ -53,7 +67,7 @@
             </div>
             }
 
-            @if (!financials().hasFunds) {
+            @if (orderSide() === 'BUY' && !financials().hasFunds) {
             <div class="order-panel__warning">
                 <div class="warning-text">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -68,10 +82,28 @@
             </div>
             }
 
+            @if (orderSide() === 'SELL' && !financials().hasShares) {
+            <div class="order-panel__warning">
+                <div class="warning-text">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                    @if (availableShares() === 0) {
+                    <span>No available {{ stock().symbol }} shares to sell</span>
+                    } @else {
+                    <span>Only {{ availableShares() | number }} {{ stock().symbol }} share(s) available</span>
+                    }
+                </div>
+            </div>
+            }
+
             <div class="order-panel__summary">
                 <div class="summary-row">
                     <span>Estimated Subtotal</span>
-                    <strong>{{ financials().subtotalInStockCurrency | number:'1.2-2' }} USD</strong>
+                    <strong>{{ financials().subtotalInStockCurrency | number:'1.2-2' }} {{ stock().currency }}</strong>
                 </div>
                 <div class="summary-row summary-total">
                     <span class="disclaimer-text">* Final fees and margin locks will be calculated securely during
@@ -79,7 +111,7 @@
                 </div>
             </div>
 
-            <app-button [variant]="orderSide() === 'BUY' ? 'success' : 'danger'" [disabled]="!financials().hasFunds"
+            <app-button [variant]="orderSide() === 'BUY' ? 'success' : 'danger'" [disabled]="!financials().canReview"
                 width="100%" size="large" (buttonClick)="onReviewClick()">
                 Review Order
             </app-button>

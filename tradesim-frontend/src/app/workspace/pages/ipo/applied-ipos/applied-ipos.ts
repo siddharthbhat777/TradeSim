@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { TradingAccountService } from '../../../../services/trading-account/trading-account-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { IpoSubscriptionResponse } from '../../../../models/ipo';
 import { Stock } from '../../../../models/stock';
@@ -45,7 +47,9 @@ export class AppliedIpos implements OnInit {
   private readonly ipoService = inject(IpoService);
   private readonly stockService = inject(StockService);
   private readonly tradingAccountService = inject(TradingAccountService);
+  private readonly notificationService = inject(NotificationService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
 
@@ -108,6 +112,12 @@ export class AppliedIpos implements OnInit {
       this.tradingAccountService.loadTradingAccount();
     }
     this.loadData();
+
+    this.notificationService.notificationEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (event.type === 'IPO_ALLOTMENT') {
+        this.loadData();
+      }
+    });
   }
 
   loadData(): void {

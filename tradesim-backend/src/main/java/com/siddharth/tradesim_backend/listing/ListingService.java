@@ -18,13 +18,14 @@ import com.siddharth.tradesim_backend.listing.model.dto.CapTableEntryRequest;
 import com.siddharth.tradesim_backend.listing.model.dto.CapTableEntryResponse;
 import com.siddharth.tradesim_backend.listing.model.dto.CreateListingRequest;
 import com.siddharth.tradesim_backend.listing.model.dto.ListingRequestResponse;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.position.PositionRepository;
 import com.siddharth.tradesim_backend.stock.enums.StockStatus;
 import com.siddharth.tradesim_backend.stock.model.dto.StockResponse;
 import com.siddharth.tradesim_backend.stock.service.StockService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +44,7 @@ public class ListingService {
     private final CompanyRepresentativeAssignmentRepository assignmentRepository;
     private final StockService stockService;
     private final PositionRepository positionRepository;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final NotificationService notificationService;
 
     @Transactional
     public ListingRequestResponse submitListingRequest(UUID companyId, UUID actingUserId, CreateListingRequest request) {
@@ -109,7 +110,19 @@ public class ListingService {
         ListingRequest saved = listingRequestRepository.save(listingRequest);
 
         if (saved.getStatus() == ListingStatus.PENDING_EXCHANGE_APPROVAL) {
-            messagingTemplate.convertAndSend("/topic/admin-sync", "{\"type\": \"LISTING_UPDATE\"}");
+            notificationService.publishAdminSync("LISTING_UPDATE");
+        } else {
+            assignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(
+                    companyId,
+                    CompanyRepresentativeAssignmentStatus.ACTIVE,
+                    CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT
+            ).ifPresent(primary -> notificationService.notifyUser(
+                    primary.getUserId(),
+                    "New listing request for " + saved.getSymbol() + " requires your internal review.",
+                    saved.getId().toString(),
+                    NotificationType.LISTING_REQUEST,
+                    "/app/representative/" + companyId + "/listing?tab=APPROVALS"
+            ));
         }
 
         return toResponse(saved);
@@ -152,7 +165,17 @@ public class ListingService {
         listingRequest.setStatus(ListingStatus.PENDING_EXCHANGE_APPROVAL);
         ListingRequest saved = listingRequestRepository.save(listingRequest);
 
-        messagingTemplate.convertAndSend("/topic/admin-sync", "{\"type\": \"LISTING_UPDATE\"}");
+        notificationService.publishAdminSync("LISTING_UPDATE");
+
+        if (!saved.getSubmittedByUserId().equals(actingUserId)) {
+            notificationService.notifyUser(
+                    saved.getSubmittedByUserId(),
+                    "Your listing request for " + saved.getSymbol() + " passed internal review and was forwarded to the exchange.",
+                    saved.getId().toString(),
+                    NotificationType.LISTING_REQUEST,
+                    "/app/representative/" + saved.getCompanyId() + "/listing?tab=OVERVIEW"
+            );
+        }
 
         return toResponse(saved);
     }
@@ -169,7 +192,17 @@ public class ListingService {
 
         listingRequest.setStatus(ListingStatus.REJECTED);
         listingRequest.setRejectionReason(rejectionReason);
-        return toResponse(listingRequestRepository.save(listingRequest));
+        ListingRequest saved = listingRequestRepository.save(listingRequest);
+
+        notificationService.notifyUser(
+                saved.getSubmittedByUserId(),
+                "Your listing request for " + saved.getSymbol() + " was rejected during internal review.",
+                saved.getId().toString(),
+                NotificationType.LISTING_REQUEST,
+                "/app/representative/" + saved.getCompanyId() + "/listing?tab=HISTORY"
+        );
+
+        return toResponse(saved);
     }
 
     @Transactional
@@ -221,6 +254,14 @@ public class ListingService {
 
                 position.addInvestment(BigDecimal.ZERO, entry.getQuantity());
                 positionRepository.save(position);
+
+                notificationService.notifyUser(
+                        entry.getUserId(),
+                        "You have been allocated " + entry.getQuantity() + " shares of " + listingRequest.getSymbol() + " via cap table issuance.",
+                        listingRequest.getId().toString(),
+                        NotificationType.CAP_TABLE_ALLOCATION,
+                        "/app/portfolio"
+                );
             }
         }
 
@@ -231,6 +272,13 @@ public class ListingService {
         listingRequest.setRejectionReason(null);
 
         ListingRequest saved = listingRequestRepository.save(listingRequest);
+
+        notifyListingStakeholders(
+                saved,
+                "Your listing request for " + saved.getSymbol() + " has been approved.",
+                "/app/representative/" + saved.getCompanyId() + "/listing?tab=OVERVIEW"
+        );
+
         return toResponse(saved);
     }
 
@@ -249,7 +297,29 @@ public class ListingService {
         listingRequest.setRejectionReason(rejectionReason);
 
         ListingRequest saved = listingRequestRepository.save(listingRequest);
+
+        notifyListingStakeholders(
+                saved,
+                "Your listing request for " + saved.getSymbol() + " has been rejected.",
+                "/app/representative/" + saved.getCompanyId() + "/listing?tab=HISTORY"
+        );
+
         return toResponse(saved);
+    }
+
+    private void notifyListingStakeholders(ListingRequest listingRequest, String message, String actionUrl) {
+        UUID submitterId = listingRequest.getSubmittedByUserId();
+        notificationService.notifyUser(submitterId, message, listingRequest.getId().toString(), NotificationType.LISTING_REQUEST, actionUrl);
+
+        assignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(
+                listingRequest.getCompanyId(),
+                CompanyRepresentativeAssignmentStatus.ACTIVE,
+                CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT
+        ).ifPresent(primary -> {
+            if (!primary.getUserId().equals(submitterId)) {
+                notificationService.notifyUser(primary.getUserId(), message, listingRequest.getId().toString(), NotificationType.LISTING_REQUEST, actionUrl);
+            }
+        });
     }
 
     private ListingRequestResponse toResponse(ListingRequest listingRequest) {

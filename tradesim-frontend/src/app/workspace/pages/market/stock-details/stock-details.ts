@@ -1,17 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Stock } from '../../../../models/stock';
 import { OrderService } from '../../../../services/order/order-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
+import { PositionService } from '../../../../services/position/position-service';
 import { TradingAccountService } from '../../../../services/trading-account/trading-account-service';
 import { ForexService } from '../../../../services/forex/forex-service';
 import { StockService } from '../../../../services/stock/stock-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { Card } from '../../../../shared/components/card/card';
 import { CandlestickChart, CandlestickData } from '../../../../shared/components/charts/candlestick-chart/candlestick-chart';
 import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { Button } from '../../../../shared/components/button/button';
+import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pipe';
 import { OrderEstimateResponse } from '../../../../models/order';
 
 import { StockHeader } from './stock-header/stock-header';
@@ -28,6 +32,7 @@ import { FundManagerModal } from './fund-manager-modal/fund-manager-modal';
     CandlestickChart,
     Drawer,
     Button,
+    FormatCurrencyPipe,
     StockHeader,
     OrderTicket,
     FundManagerModal,
@@ -43,9 +48,12 @@ export class StockDetails implements OnInit {
   private readonly stockService = inject(StockService);
   private readonly orderService = inject(OrderService);
   readonly walletService = inject(WalletService);
+  private readonly positionService = inject(PositionService);
   private readonly tradingAccountService = inject(TradingAccountService);
   private readonly forexService = inject(ForexService);
+  private readonly notificationService = inject(NotificationService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly stock = signal<Stock | null>(null);
   readonly isLoading = signal<boolean>(true);
@@ -76,6 +84,14 @@ export class StockDetails implements OnInit {
     return bucket ? bucket.availableBalance : 0;
   });
 
+  readonly availableShares = computed(() => {
+    const currentStock = this.stock();
+    if (!currentStock) return 0;
+    const position = this.positionService.positions().find(p => p.stockId === currentStock.id);
+    if (!position) return 0;
+    return Math.max(0, position.quantity - position.lockedQuantity);
+  });
+
   constructor() {
     effect(() => {
       const currentStock = this.stock();
@@ -97,9 +113,19 @@ export class StockDetails implements OnInit {
     if (!this.tradingAccountService.tradingAccount()) {
       this.tradingAccountService.loadTradingAccount();
     }
+    this.positionService.loadPositions();
 
     this.forexService.getSupportedCurrencies().subscribe(currencies => {
       this.supportedCurrencies.set(currencies);
+    });
+
+    this.notificationService.notificationEvents$.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(event => {
+      if (['ORDER_FILLED', 'ORDER_CANCELLED', 'MARGIN_LIQUIDATION', 'CAP_TABLE_ALLOCATION', 'IPO_ALLOTMENT'].includes(event.type)) {
+        this.positionService.loadPositions();
+        this.walletService.loadWallet();
+      }
     });
   }
 
@@ -187,6 +213,7 @@ export class StockDetails implements OnInit {
     }).subscribe({
       next: () => {
         this.walletService.loadWallet();
+        this.positionService.loadPositions();
         this.isSubmittingOrder.set(false);
         this.showReviewModal.set(false);
         this.showSuccessDrawer.set(true);

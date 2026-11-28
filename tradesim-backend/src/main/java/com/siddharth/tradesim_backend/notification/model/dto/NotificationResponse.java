@@ -9,6 +9,7 @@ public record NotificationResponse(
         UUID id,
         String message,
         String referenceId,
+        String actionUrl,
         NotificationType type,
         boolean isRead,
         Instant createdAt

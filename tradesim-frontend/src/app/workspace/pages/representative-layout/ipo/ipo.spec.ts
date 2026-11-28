@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { Ipo } from './ipo';
@@ -9,19 +9,14 @@ import { CompanyService } from '../../../../services/company/company-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { UserService } from '../../../../services/user/user-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
+import { AppNotification } from '../../../../models/notification';
 
 describe('Ipo', () => {
   let component: Ipo;
   let fixture: ComponentFixture<Ipo>;
-
-  const mockActivatedRoute = {
-    parent: {
-      snapshot: { paramMap: { get: () => 'test-company-123' } }
-    },
-    snapshot: {
-      paramMap: { get: () => 'test-company-123' }
-    }
-  };
+  let queryParams$: BehaviorSubject<Record<string, string>>;
+  let notificationEvents$: Subject<AppNotification>;
 
   const mockToastService = {
     success: vi.fn(),
@@ -48,6 +43,10 @@ describe('Ipo', () => {
   };
 
   beforeEach(async () => {
+    vi.clearAllMocks();
+    queryParams$ = new BehaviorSubject<Record<string, string>>({});
+    notificationEvents$ = new Subject<AppNotification>();
+
     mockCompanyService.getCompany.mockReturnValue(of({ id: 'test-company-123', name: 'Test Corp' }));
     mockCompanyService.getRepresentatives.mockReturnValue(of([
       { userId: 'user-1', fullName: 'John Doe', status: 'ACTIVE', assignmentRole: 'PRIMARY_CONTACT' }
@@ -57,6 +56,17 @@ describe('Ipo', () => {
     mockIpoService.getCompanyIpoOffers.mockReturnValue(of([]));
     mockIpoService.getSubscriptionsForOffer.mockReturnValue(of([]));
 
+    const mockActivatedRoute = {
+      paramMap: of(convertToParamMap({ companyId: 'test-company-123' })),
+      queryParams: queryParams$.asObservable(),
+      parent: {
+        snapshot: { paramMap: convertToParamMap({ companyId: 'test-company-123' }) }
+      },
+      snapshot: {
+        paramMap: convertToParamMap({ companyId: 'test-company-123' })
+      }
+    };
+
     await TestBed.configureTestingModule({
       imports: [Ipo],
       providers: [
@@ -65,7 +75,8 @@ describe('Ipo', () => {
         { provide: CompanyService, useValue: mockCompanyService },
         { provide: StockService, useValue: mockStockService },
         { provide: IpoService, useValue: mockIpoService },
-        { provide: UserService, useValue: mockUserService }
+        { provide: UserService, useValue: mockUserService },
+        { provide: NotificationService, useValue: { notificationEvents$ } }
       ]
     }).compileComponents();
 
@@ -84,6 +95,32 @@ describe('Ipo', () => {
     expect(component.company()?.name).toBe('Test Corp');
     expect(component.isPrimaryContact()).toBe(true);
     expect(component.isLoading()).toBe(false);
+  });
+
+  it('should switch to HISTORY tab from query params and close draft view', () => {
+    component.isApplying.set(true);
+    queryParams$.next({ tab: 'HISTORY' });
+
+    expect(component.activeTab()).toBe('HISTORY');
+    expect(component.isApplying()).toBe(false);
+  });
+
+  it('should refresh offers and stocks on IPO_REQUEST notification', () => {
+    mockIpoService.getCompanyIpoOffers.mockClear();
+    mockStockService.getStocks.mockClear();
+
+    notificationEvents$.next({
+      id: 'n-1',
+      message: 'IPO finalized',
+      referenceId: 'ipo-1',
+      actionUrl: '/app/representative/test-company-123/ipo?tab=HISTORY',
+      type: 'IPO_REQUEST',
+      isRead: false,
+      createdAt: '2026-11-28T00:00:00Z'
+    });
+
+    expect(mockIpoService.getCompanyIpoOffers).toHaveBeenCalledWith('test-company-123');
+    expect(mockStockService.getStocks).toHaveBeenCalledTimes(1);
   });
 
   it('should calculate total shares offered correctly', () => {

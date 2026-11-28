@@ -21,6 +21,7 @@ describe('OrderTicket', () => {
     fixture.componentRef.setInput('wallet', { multiCurrencyStatus: 'APPROVED', buckets: [{ currency: 'USD', availableBalance: 100 }] });
     fixture.componentRef.setInput('baseCurrency', 'INR');
     fixture.componentRef.setInput('supportedCurrencies', ['INR', 'USD']);
+    fixture.componentRef.setInput('availableShares', 0);
 
     fixture.detectChanges();
   });
@@ -29,7 +30,7 @@ describe('OrderTicket', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should calculate financials correctly', () => {
+  it('should calculate financials correctly for BUY orders', () => {
     component.orderQuantity.set(2);
     component.orderType.set('LIMIT');
     component.limitPrice.set(100);
@@ -37,6 +38,45 @@ describe('OrderTicket', () => {
     const fins = component.financials();
     expect(fins.subtotalInStockCurrency).toBe(200);
     expect(fins.hasFunds).toBe(false);
+    expect(fins.canReview).toBe(false);
+  });
+
+  it('should block SELL review when user holds zero shares', () => {
+    component.orderSide.set('SELL');
+    component.orderQuantity.set(1);
+
+    const fins = component.financials();
+    expect(fins.hasFunds).toBe(true);
+    expect(fins.hasShares).toBe(false);
+    expect(fins.canReview).toBe(false);
+  });
+
+  it('should allow SELL review with zero cash when available shares are sufficient', () => {
+    fixture.componentRef.setInput('availableShares', 10);
+    component.orderSide.set('SELL');
+    component.orderQuantity.set(5);
+    fixture.detectChanges();
+
+    const fins = component.financials();
+    expect(fins.hasFunds).toBe(true);
+    expect(fins.hasShares).toBe(true);
+    expect(fins.canReview).toBe(true);
+  });
+
+  it('should block SELL review when quantity exceeds available shares', () => {
+    fixture.componentRef.setInput('availableShares', 5);
+    component.orderSide.set('SELL');
+    component.orderQuantity.set(6);
+    fixture.detectChanges();
+
+    expect(component.financials().hasShares).toBe(false);
+    expect(component.financials().canReview).toBe(false);
+  });
+
+  it('should set order quantity to available shares on setMaxQuantity', () => {
+    fixture.componentRef.setInput('availableShares', 25);
+    component.setMaxQuantity();
+    expect(component.orderQuantity()).toBe(25);
   });
 
   it('should emit review event', () => {

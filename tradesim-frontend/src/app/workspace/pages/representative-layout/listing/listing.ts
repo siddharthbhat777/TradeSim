@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 
 import { Card } from '../../../../shared/components/card/card';
@@ -21,6 +21,7 @@ import { StockService } from '../../../../services/stock/stock-service';
 import { ExchangeService } from '../../../../services/exchange/exchange-service';
 import { ListingService } from '../../../../services/listing/listing-service';
 import { UserService } from '../../../../services/user/user-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 
 import { CompanyResponse, CompanyRepresentativeAssignmentResponse } from '../../../../models/company';
 import { Exchange } from '../../../../models/exchange';
@@ -62,12 +63,14 @@ export class Listing implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly companyService = inject(CompanyService);
   private readonly stockService = inject(StockService);
   private readonly exchangeService = inject(ExchangeService);
   private readonly listingService = inject(ListingService);
   private readonly userService = inject(UserService);
+  private readonly notificationService = inject(NotificationService);
 
   readonly isLoading = signal(true);
   readonly isApplying = signal(false);
@@ -195,11 +198,27 @@ export class Listing implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.parent?.snapshot.paramMap.get('companyId') || this.route.snapshot.paramMap.get('companyId');
-    if (id) {
-      this.companyId.set(id);
-      this.loadDashboardData(id);
-    }
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const id = params.get('companyId') || this.route.parent?.snapshot.paramMap.get('companyId');
+      if (id && id !== this.companyId()) {
+        this.companyId.set(id);
+        this.loadDashboardData(id);
+      }
+    });
+
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const tab = params['tab'] as 'OVERVIEW' | 'APPROVALS' | 'HISTORY';
+      if (tab && ['OVERVIEW', 'APPROVALS', 'HISTORY'].includes(tab)) {
+        this.isApplying.set(false);
+        this.activeTab.set(tab);
+      }
+    });
+
+    this.notificationService.notificationEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (event.type === 'LISTING_REQUEST' && this.companyId()) {
+        this.refreshRequestsAndStocks();
+      }
+    });
   }
 
   private loadDashboardData(companyId: string): void {
@@ -239,6 +258,21 @@ export class Listing implements OnInit {
     this.listingService.getCompanyRequests(this.companyId()).subscribe(reqs => {
       const sortedReqs = reqs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       this.listingRequests.set(sortedReqs);
+    });
+  }
+
+  private refreshRequestsAndStocks(): void {
+    forkJoin({
+      requests: this.listingService.getCompanyRequests(this.companyId()),
+      stocks: this.stockService.getStocks()
+    }).subscribe(({ requests, stocks }) => {
+      const sortedReqs = requests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.listingRequests.set(sortedReqs);
+
+      const comp = this.company();
+      if (comp) {
+        this.activeStocks.set(stocks.filter(s => s.companyName === comp.name));
+      }
     });
   }
 

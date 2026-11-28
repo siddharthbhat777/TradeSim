@@ -1,12 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Team } from './team';
-import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { of, Subject } from 'rxjs';
 import { FormBuilder } from '@angular/forms';
 import { CompanyService } from '../../../../services/company/company-service';
 import { UserService } from '../../../../services/user/user-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
+import { AppNotification } from '../../../../models/notification';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 class ResizeObserverMock {
@@ -22,6 +24,7 @@ describe('Team', () => {
   let userServiceSpy: any;
   let toastServiceSpy: any;
   let dialogServiceSpy: any;
+  let notificationEvents$: Subject<AppNotification>;
 
   const mockProfile = {
     id: 'usr-1',
@@ -88,6 +91,8 @@ describe('Team', () => {
       },
     });
 
+    notificationEvents$ = new Subject<AppNotification>();
+
     companyServiceSpy = {
       getRepresentatives: vi.fn().mockReturnValue(of(mockReps)),
       getEligibleRepresentatives: vi.fn().mockReturnValue(of(mockEligibleUsers)),
@@ -117,13 +122,15 @@ describe('Team', () => {
         FormBuilder,
         { provide: CompanyService, useValue: companyServiceSpy },
         { provide: UserService, useValue: userServiceSpy },
+        { provide: NotificationService, useValue: { notificationEvents$ } },
         { provide: ToastService, useValue: toastServiceSpy },
         { provide: DialogService, useValue: dialogServiceSpy },
         {
           provide: ActivatedRoute,
           useValue: {
-            parent: { snapshot: { paramMap: { get: () => 'cmp-1' } } },
-            snapshot: { paramMap: { get: () => null } }
+            paramMap: of(convertToParamMap({ companyId: 'cmp-1' })),
+            parent: { snapshot: { paramMap: convertToParamMap({ companyId: 'cmp-1' }) } },
+            snapshot: { paramMap: convertToParamMap({}) }
           }
         }
       ]
@@ -147,6 +154,36 @@ describe('Team', () => {
     expect(component.eligibleUsers().length).toBe(2);
     expect(component.isPrimaryContact()).toBe(true);
     expect(component.activeRepsCount()).toBe(2);
+  });
+
+  it('should reload team on COMPANY_UPDATE unless access was revoked', () => {
+    companyServiceSpy.getRepresentatives.mockClear();
+
+    notificationEvents$.next({
+      id: 'n-1',
+      message: 'Primary contact transferred',
+      referenceId: 'cmp-1',
+      actionUrl: '/app/representative/cmp-1/team',
+      type: 'COMPANY_UPDATE',
+      isRead: false,
+      createdAt: '2026-11-28T00:00:00Z'
+    });
+
+    expect(companyServiceSpy.getRepresentatives).toHaveBeenCalledTimes(1);
+
+    companyServiceSpy.getRepresentatives.mockClear();
+
+    notificationEvents$.next({
+      id: 'n-2',
+      message: 'Revoked',
+      referenceId: 'assignment-1',
+      actionUrl: '/app/portfolio',
+      type: 'COMPANY_UPDATE',
+      isRead: false,
+      createdAt: '2026-11-28T00:00:00Z'
+    });
+
+    expect(companyServiceSpy.getRepresentatives).not.toHaveBeenCalled();
   });
 
   it('should format available user options and mark correctly', () => {
