@@ -343,7 +343,9 @@
   height: 100%;
 
   .drawer-header {
-    padding: 20px 56px 20px 20px;
+    padding: 20px 72px 20px 20px;
+    min-height: 72px;
+    box-sizing: border-box;
     border-bottom: 1px solid var(--border);
     display: flex;
     justify-content: space-between;
@@ -362,6 +364,7 @@
       font-size: 0.85rem;
       cursor: pointer;
       white-space: nowrap;
+      padding: 4px 0;
       &:hover {
         text-decoration: underline;
       }

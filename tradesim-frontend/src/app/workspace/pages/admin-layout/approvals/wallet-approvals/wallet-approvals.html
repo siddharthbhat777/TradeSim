@@ -52,8 +52,8 @@
             <div class="expanded-details">
                 <div class="expanded-header-row">
                     <h4 class="expanded-title m-0">User Snapshot</h4>
-                    <app-button variant="outline" size="small" [routerLink]="['../../users', row.userId]">View Full
-                        Profile</app-button>
+                    <app-button variant="outline" size="small" [routerLink]="['/app/admin/users']"
+                        [queryParams]="{ id: row.userId }">View Full Profile</app-button>
                 </div>
                 @if (getUserDetails(row.userId); as user) {
                 <div class="details-grid">

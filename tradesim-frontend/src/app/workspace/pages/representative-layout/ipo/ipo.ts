@@ -157,6 +157,17 @@ export class Ipo implements OnInit {
     });
   }
 
+  isSubscriptionWindowClosed(ipo: IpoOfferResponse): boolean {
+    return ipo.status === 'SUBSCRIPTION_OPEN' && new Date(ipo.subscriptionEndAt).getTime() <= Date.now();
+  }
+
+  getActiveIpoTitle(ipo: IpoOfferResponse): string {
+    if (ipo.status === 'PENDING_APPROVAL') {
+      return 'Awaiting Approval';
+    }
+    return this.isSubscriptionWindowClosed(ipo) ? 'Window Closed — Awaiting Allotment' : 'Subscription Open';
+  }
+
   private loadDashboardData(companyId: string): void {
     this.isLoading.set(true);
 

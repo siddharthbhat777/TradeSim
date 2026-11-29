@@ -11,6 +11,7 @@ import { IpoService } from '../../../../services/ipo/ipo-service';
 import { UserService } from '../../../../services/user/user-service';
 import { NotificationService } from '../../../../services/notification/notification-service';
 import { AppNotification } from '../../../../models/notification';
+import { IpoOfferResponse } from '../../../../models/ipo';
 
 describe('Ipo', () => {
   let component: Ipo;
@@ -41,6 +42,32 @@ describe('Ipo', () => {
   const mockUserService = {
     getProfile: vi.fn()
   };
+
+  const createOffer = (overrides: Partial<IpoOfferResponse> = {}): IpoOfferResponse => ({
+    id: 'ipo-1',
+    companyId: 'test-company-123',
+    companyName: 'Test Corp',
+    stockId: 'stk-1',
+    symbol: 'TST',
+    submittedByUserId: 'user-1',
+    issuePrice: 100,
+    sharesPerAllottee: 50,
+    maxAllottees: 10,
+    totalSharesOffered: 500,
+    subscriptionStartAt: new Date(Date.now() - 3600000).toISOString(),
+    subscriptionEndAt: new Date(Date.now() + 3600000).toISOString(),
+    status: 'SUBSCRIPTION_OPEN',
+    reviewedByUserId: null,
+    reviewedAt: null,
+    finalizedByUserId: null,
+    finalizedAt: null,
+    rejectionReason: null,
+    exchangeName: 'NSE',
+    currency: 'INR',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...overrides
+  });
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -121,6 +148,41 @@ describe('Ipo', () => {
 
     expect(mockIpoService.getCompanyIpoOffers).toHaveBeenCalledWith('test-company-123');
     expect(mockStockService.getStocks).toHaveBeenCalledTimes(1);
+  });
+
+  it('should detect closed subscription windows accurately', () => {
+    const pendingOffer = createOffer({
+      status: 'PENDING_APPROVAL',
+      subscriptionEndAt: new Date(Date.now() - 60000).toISOString()
+    });
+    const openOffer = createOffer({
+      status: 'SUBSCRIPTION_OPEN',
+      subscriptionEndAt: new Date(Date.now() + 60000).toISOString()
+    });
+    const closedOffer = createOffer({
+      status: 'SUBSCRIPTION_OPEN',
+      subscriptionEndAt: new Date(Date.now() - 60000).toISOString()
+    });
+
+    expect(component.isSubscriptionWindowClosed(pendingOffer)).toBe(false);
+    expect(component.isSubscriptionWindowClosed(openOffer)).toBe(false);
+    expect(component.isSubscriptionWindowClosed(closedOffer)).toBe(true);
+  });
+
+  it('should resolve active IPO title for pending, open, and closed states', () => {
+    const pendingOffer = createOffer({ status: 'PENDING_APPROVAL' });
+    const openOffer = createOffer({
+      status: 'SUBSCRIPTION_OPEN',
+      subscriptionEndAt: new Date(Date.now() + 60000).toISOString()
+    });
+    const closedOffer = createOffer({
+      status: 'SUBSCRIPTION_OPEN',
+      subscriptionEndAt: new Date(Date.now() - 60000).toISOString()
+    });
+
+    expect(component.getActiveIpoTitle(pendingOffer)).toBe('Awaiting Approval');
+    expect(component.getActiveIpoTitle(openOffer)).toBe('Subscription Open');
+    expect(component.getActiveIpoTitle(closedOffer)).toBe('Window Closed — Awaiting Allotment');
   });
 
   it('should calculate total shares offered correctly', () => {
