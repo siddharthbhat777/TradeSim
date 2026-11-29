@@ -6,6 +6,9 @@ import com.siddharth.tradesim_backend.company.model.Company;
 import com.siddharth.tradesim_backend.common.exceptions.BusinessException;
 import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.model.Exchange;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
+import com.siddharth.tradesim_backend.order.enums.OrderSide;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
@@ -58,6 +61,9 @@ class StockServiceTest {
 
     @Mock
     private CompanyRepository companyRepository;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private StockService stockService;
@@ -114,6 +120,7 @@ class StockServiceTest {
 
         Stock stock = Stock.builder()
                 .id(stockId)
+                .symbol("AAPL")
                 .exchangeId(exchangeId)
                 .status(StockStatus.ACTIVE)
                 .build();
@@ -121,10 +128,16 @@ class StockServiceTest {
         Exchange exchange = Exchange.builder().id(exchangeId).currency("USD").build();
 
         Order openOrder = Order.builder()
+                .id(UUID.randomUUID())
+                .userId(UUID.randomUUID())
+                .side(OrderSide.BUY)
                 .status(OrderStatus.OPEN)
                 .build();
 
         Order partialOrder = Order.builder()
+                .id(UUID.randomUUID())
+                .userId(UUID.randomUUID())
+                .side(OrderSide.SELL)
                 .status(OrderStatus.PARTIALLY_FILLED)
                 .build();
 
@@ -139,6 +152,20 @@ class StockServiceTest {
         verify(orderLifecycleService).cancelOrder(openOrder);
         verify(orderLifecycleService).cancelOrder(partialOrder);
         verify(stockRepository).save(stock);
+        verify(notificationService).notifyUser(
+                eq(openOrder.getUserId()),
+                eq("Your BUY order for AAPL was automatically cancelled because the stock was delisted."),
+                eq(openOrder.getId().toString()),
+                eq(NotificationType.ORDER_CANCELLED),
+                eq("/app/order")
+        );
+        verify(notificationService).notifyUser(
+                eq(partialOrder.getUserId()),
+                eq("Your SELL order for AAPL was automatically cancelled because the stock was delisted."),
+                eq(partialOrder.getId().toString()),
+                eq(NotificationType.ORDER_CANCELLED),
+                eq("/app/order")
+        );
     }
 
     @Test
@@ -163,6 +190,7 @@ class StockServiceTest {
         stockService.changeStockStatus(stockId, StockStatus.DELISTED);
 
         verify(orderLifecycleService, never()).cancelOrder(any());
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -334,6 +362,37 @@ class StockServiceTest {
         assertThat(stock.getTradableFloatShares()).isEqualTo(500);
         assertThat(response.marketCapCategory()).isEqualTo(MarketCapCategory.UNKNOWN);
         verify(stockRepository).save(stock);
+    }
+
+    @Test
+    void shouldAddIpoSharesToExistingCapTableSharesOnActivation() {
+        UUID stockId = UUID.randomUUID();
+        UUID exchangeId = UUID.randomUUID();
+
+        Stock stock = Stock.builder()
+                .id(stockId)
+                .symbol("HYBRID")
+                .exchangeId(exchangeId)
+                .companyName("Hybrid Co")
+                .lastTradedPrice(BigDecimal.valueOf(100))
+                .sector(Sector.TECHNOLOGY)
+                .totalIssuedShares(500)
+                .tradableFloatShares(500)
+                .status(StockStatus.HALTED)
+                .build();
+
+        Exchange exchange = Exchange.builder().id(exchangeId).currency("INR").build();
+
+        when(stockRepository.findById(stockId)).thenReturn(Optional.of(stock));
+        when(stockRepository.save(any(Stock.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(marketStateService.calculateIndicativePrice(any())).thenReturn(BigDecimal.valueOf(100));
+        when(exchangeRepository.findById(exchangeId)).thenReturn(Optional.of(exchange));
+
+        StockResponse response = stockService.activateStockFromIpoAllotment(stockId, 1500, 1500);
+
+        assertThat(response.status()).isEqualTo(StockStatus.ACTIVE);
+        assertThat(stock.getTotalIssuedShares()).isEqualTo(2000);
+        assertThat(stock.getTradableFloatShares()).isEqualTo(2000);
     }
 
     @Test

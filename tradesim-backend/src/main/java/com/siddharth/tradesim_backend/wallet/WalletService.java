@@ -6,6 +6,8 @@ import com.siddharth.tradesim_backend.common.exceptions.BusinessException;
 import com.siddharth.tradesim_backend.forex.service.ForexService;
 import com.siddharth.tradesim_backend.forex.service.FxFeeService;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
 import com.siddharth.tradesim_backend.trading_account.model.TradingAccount;
 import com.siddharth.tradesim_backend.wallet.enums.MultiCurrencyStatus;
@@ -35,6 +37,7 @@ public class WalletService {
     private final ForexService forexService;
     private final FxFeeService fxFeeService;
     private final LedgerService ledgerService;
+    private final NotificationService notificationService;
 
     @Transactional
     public void createWalletForUser(UUID userId, String baseCurrency) {
@@ -161,8 +164,11 @@ public class WalletService {
 
         wallet.setMultiCurrencyStatus(MultiCurrencyStatus.PENDING);
         wallet.setRejectionReason(null);
-        walletRepository.save(wallet);
-        return toResponse(wallet);
+        Wallet savedWallet = walletRepository.save(wallet);
+
+        notificationService.publishAdminSync("WALLET_UPDATE");
+
+        return toResponse(savedWallet);
     }
 
     @Transactional(readOnly = true)
@@ -178,7 +184,17 @@ public class WalletService {
         Wallet wallet = walletRepository.findById(walletId).orElseThrow();
         wallet.setMultiCurrencyStatus(MultiCurrencyStatus.APPROVED);
         wallet.setRejectionReason(null);
-        return toResponse(walletRepository.save(wallet));
+        Wallet saved = walletRepository.save(wallet);
+
+        notificationService.notifyUser(
+                saved.getUserId(),
+                "Your multi-currency wallet upgrade has been approved.",
+                saved.getId().toString(),
+                NotificationType.WALLET_REQUEST,
+                "/app/wallet"
+        );
+
+        return toResponse(saved);
     }
 
     @Transactional
@@ -186,7 +202,17 @@ public class WalletService {
         Wallet wallet = walletRepository.findById(walletId).orElseThrow();
         wallet.setMultiCurrencyStatus(MultiCurrencyStatus.REJECTED);
         wallet.setRejectionReason(rejectionReason);
-        return toResponse(walletRepository.save(wallet));
+        Wallet saved = walletRepository.save(wallet);
+
+        notificationService.notifyUser(
+                saved.getUserId(),
+                "Your multi-currency wallet upgrade request was rejected.",
+                saved.getId().toString(),
+                NotificationType.WALLET_REQUEST,
+                "/app/wallet"
+        );
+
+        return toResponse(saved);
     }
 
     @Transactional

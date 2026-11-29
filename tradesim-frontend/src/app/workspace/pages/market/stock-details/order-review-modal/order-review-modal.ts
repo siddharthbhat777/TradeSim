@@ -18,6 +18,7 @@ export class OrderReviewModal {
   readonly isOpen = model<boolean>(false);
   readonly payload = input.required<OrderTicketPayload | null>();
   readonly stockSymbol = input.required<string>();
+  readonly stockCurrency = input<string>('USD');
   readonly baseCurrency = input.required<string>();
   readonly isEstimatingOrder = input.required<boolean>();
   readonly orderEstimate = input.required<OrderEstimateResponse | null>();

@@ -2,15 +2,18 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { StockDetails } from './stock-details';
 import { OrderService } from '../../../../services/order/order-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
+import { PositionService } from '../../../../services/position/position-service';
 import { TradingAccountService } from '../../../../services/trading-account/trading-account-service';
 import { ForexService } from '../../../../services/forex/forex-service';
 import { StockService } from '../../../../services/stock/stock-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { Stock } from '../../../../models/stock';
+import { AppNotification } from '../../../../models/notification';
 import { OrderTicketPayload } from './order-ticket/order-ticket';
 
 class ResizeObserverMock {
@@ -24,10 +27,12 @@ describe('StockDetails', () => {
   let fixture: ComponentFixture<StockDetails>;
   let orderServiceSpy: any;
   let walletServiceSpy: any;
+  let positionServiceSpy: any;
   let tradingAccountServiceSpy: any;
   let forexServiceSpy: any;
   let stockServiceSpy: any;
   let toastServiceSpy: any;
+  let notificationEvents$: Subject<AppNotification>;
 
   const mockStock: Stock = {
     id: 's-1',
@@ -66,6 +71,8 @@ describe('StockDetails', () => {
 
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 
+    notificationEvents$ = new Subject<AppNotification>();
+
     orderServiceSpy = {
       createOrder: vi.fn().mockReturnValue(of({})),
       estimateOrder: vi.fn().mockReturnValue(of({
@@ -84,6 +91,21 @@ describe('StockDetails', () => {
         buckets: [{ currency: 'USD', availableBalance: 1000 }]
       }),
       loadWallet: vi.fn()
+    };
+
+    positionServiceSpy = {
+      positions: signal([
+        {
+          stockId: 's-1',
+          symbol: 'AAPL',
+          quantity: 10,
+          lockedQuantity: 3,
+          averageBuyPrice: 140,
+          realizedPnl: 0,
+          unrealizedPnl: 100
+        }
+      ]),
+      loadPositions: vi.fn()
     };
 
     tradingAccountServiceSpy = {
@@ -111,9 +133,11 @@ describe('StockDetails', () => {
       providers: [
         { provide: OrderService, useValue: orderServiceSpy },
         { provide: WalletService, useValue: walletServiceSpy },
+        { provide: PositionService, useValue: positionServiceSpy },
         { provide: TradingAccountService, useValue: tradingAccountServiceSpy },
         { provide: ForexService, useValue: forexServiceSpy },
         { provide: StockService, useValue: stockServiceSpy },
+        { provide: NotificationService, useValue: { notificationEvents$ } },
         { provide: ToastService, useValue: toastServiceSpy },
         {
           provide: ActivatedRoute,
@@ -134,6 +158,29 @@ describe('StockDetails', () => {
     expect(component).toBeTruthy();
   });
 
+  it('should compute unlocked available shares from position', () => {
+    expect(positionServiceSpy.loadPositions).toHaveBeenCalled();
+    expect(component.availableShares()).toBe(7);
+  });
+
+  it('should refresh positions and wallet on relevant notifications', () => {
+    positionServiceSpy.loadPositions.mockClear();
+    walletServiceSpy.loadWallet.mockClear();
+
+    notificationEvents$.next({
+      id: 'n-1',
+      message: 'Filled',
+      referenceId: 'o-1',
+      actionUrl: '/app/order',
+      type: 'ORDER_FILLED',
+      isRead: false,
+      createdAt: '2026-11-28T00:00:00Z'
+    });
+
+    expect(positionServiceSpy.loadPositions).toHaveBeenCalledTimes(1);
+    expect(walletServiceSpy.loadWallet).toHaveBeenCalledTimes(1);
+  });
+
   it('should call OrderService and show review modal on reviewOrder', () => {
     component.onReviewOrder(dummyPayload);
 
@@ -150,7 +197,8 @@ describe('StockDetails', () => {
     expect(component.activeOrderPayload()).toEqual(dummyPayload);
   });
 
-  it('should place order and show success drawer on executeOrder', () => {
+  it('should place order, reload wallet and positions, and show success drawer on executeOrder', () => {
+    positionServiceSpy.loadPositions.mockClear();
     component.activeOrderPayload.set(dummyPayload);
     component.onExecuteOrder();
 
@@ -166,6 +214,7 @@ describe('StockDetails', () => {
     expect(component.showReviewModal()).toBe(false);
     expect(component.showSuccessDrawer()).toBe(true);
     expect(walletServiceSpy.loadWallet).toHaveBeenCalled();
+    expect(positionServiceSpy.loadPositions).toHaveBeenCalled();
   });
 
   it('should set mode and open fund manager modal on onOpenDeposit', () => {

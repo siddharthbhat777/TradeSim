@@ -2,11 +2,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { Portfolio } from './portfolio';
 import { PortfolioService } from '../../../services/portfolio/portfolio-service';
 import { RiskService } from '../../../services/risk/risk-service';
 import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
+import { NotificationService } from '../../../services/notification/notification-service';
+import { AppNotification } from '../../../models/notification';
 
 describe('Portfolio', () => {
   let component: Portfolio;
@@ -14,6 +16,7 @@ describe('Portfolio', () => {
 
   let mockPortfolioSignal: WritableSignal<any>;
   let mockTradingAccountSignal: WritableSignal<any>;
+  let notificationEvents$: Subject<AppNotification>;
 
   let mockPortfolioService: any;
   let mockRiskService: any;
@@ -41,6 +44,7 @@ describe('Portfolio', () => {
 
     mockPortfolioSignal = signal(null);
     mockTradingAccountSignal = signal(null);
+    notificationEvents$ = new Subject<AppNotification>();
 
     mockPortfolioService = {
       portfolio: mockPortfolioSignal,
@@ -74,7 +78,8 @@ describe('Portfolio', () => {
         provideRouter([]),
         { provide: PortfolioService, useValue: mockPortfolioService },
         { provide: RiskService, useValue: mockRiskService },
-        { provide: TradingAccountService, useValue: mockTradingAccountService }
+        { provide: TradingAccountService, useValue: mockTradingAccountService },
+        { provide: NotificationService, useValue: { notificationEvents$ } }
       ]
     }).compileComponents();
 
@@ -93,6 +98,24 @@ describe('Portfolio', () => {
     expect(mockPortfolioService.loadPortfolio).toHaveBeenCalled();
     expect(mockPortfolioService.getPortfolioHistory).toHaveBeenCalled();
     expect(mockRiskService.getMyRisk).toHaveBeenCalled();
+  });
+
+  it('should reload portfolio and risk on MARGIN_LIQUIDATION notification', () => {
+    mockPortfolioService.loadPortfolio.mockClear();
+    mockRiskService.getMyRisk.mockClear();
+
+    notificationEvents$.next({
+      id: 'n-1',
+      message: 'Liquidated',
+      referenceId: 'u-1',
+      actionUrl: '/app/portfolio',
+      type: 'MARGIN_LIQUIDATION',
+      isRead: false,
+      createdAt: '2026-11-28T00:00:00Z'
+    });
+
+    expect(mockPortfolioService.loadPortfolio).toHaveBeenCalledTimes(1);
+    expect(mockRiskService.getMyRisk).toHaveBeenCalledTimes(1);
   });
 
   it('should compute baseCurrency correctly', () => {

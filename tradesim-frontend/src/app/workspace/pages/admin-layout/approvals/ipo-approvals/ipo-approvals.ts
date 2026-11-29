@@ -42,12 +42,12 @@ import { IpoOfferResponse } from '../../../../../models/ipo';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class IpoApprovals {
-  readonly highlightedId = input<string | null>(null);
   readonly pendingData = input.required<IpoOfferResponse[]>();
   readonly readyData = input.required<IpoOfferResponse[]>();
   readonly isLoading = input.required<boolean>();
   readonly processed = output<string>();
   readonly finalized = output<string>();
+  readonly readyTabSelected = output<void>();
 
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
@@ -87,6 +87,13 @@ export class IpoApprovals {
   readonly rejectForm = this.fb.nonNullable.group({
     reason: ['', [Validators.required, Validators.maxLength(500)]]
   });
+
+  onTabChange(tab: 'PENDING' | 'READY'): void {
+    this.activeTab.set(tab);
+    if (tab === 'READY') {
+      this.readyTabSelected.emit();
+    }
+  }
 
   confirmApprove(id: string): void {
     this.dialog.open({
@@ -161,9 +168,5 @@ export class IpoApprovals {
       },
       error: () => this.isProcessing.set(false)
     });
-  }
-
-  isHighlighted(id: string): boolean {
-    return this.highlightedId() === id;
   }
 }

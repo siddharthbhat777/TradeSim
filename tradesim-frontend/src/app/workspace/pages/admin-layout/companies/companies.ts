@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { of, Subscription, timer } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { Card } from '../../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective } from '../../../../shared/components/table/table';
 import { Badge } from '../../../../shared/components/badge/badge';
@@ -15,8 +18,19 @@ import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { AuthService } from '../../../../services/auth/auth-service';
 import { CompanyService } from '../../../../services/company/company-service';
+import { ForexService } from '../../../../services/forex/forex-service';
 import { CompanyResponse } from '../../../../models/company';
 import { CountryNamePipe } from '../../../../shared/pipes/country-name-pipe';
+
+const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*]).{8,}$/;
+
+const matchPasswordValidator = (control: AbstractControl): ValidationErrors | null => {
+  const parent = control.parent;
+  if (!parent) return null;
+  const password = parent.get('password')?.value;
+  if (!control.value || password === control.value) return null;
+  return { passwordMismatch: true };
+};
 
 @Component({
   selector: 'app-companies',
@@ -41,12 +55,13 @@ import { CountryNamePipe } from '../../../../shared/pipes/country-name-pipe';
   styleUrl: './companies.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Companies implements OnInit {
+export class Companies implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly companyService = inject(CompanyService);
   private readonly authService = inject(AuthService);
+  private readonly forexService = inject(ForexService);
   private readonly countryNamePipe = new CountryNamePipe();
 
   readonly allCompanies = signal<CompanyResponse[]>([]);
@@ -60,6 +75,14 @@ export class Companies implements OnInit {
   readonly isOnboarding = signal(false);
   readonly isSubmitting = signal(false);
   readonly isSendingOtp = signal(false);
+  readonly isOtpSent = signal(false);
+  readonly isOtpExpired = signal(true);
+  readonly otpTimeRemaining = signal(0);
+  readonly isResolvingCurrency = signal(false);
+  readonly needsBaseCurrencySelection = signal(false);
+  readonly supportedCurrencies = signal<string[]>([]);
+
+  private otpTimerSub?: Subscription;
 
   readonly statusOptions: SegmentOption<'ALL' | 'ACTIVE' | 'INACTIVE'>[] = [
     { label: 'All', value: 'ALL' },
@@ -80,28 +103,40 @@ export class Companies implements OnInit {
     ];
   });
 
+  readonly allCountryOptions = computed<DropdownOption<string>[]>(() =>
+    this.forexService.countries().map(c => ({
+      label: `${c.name} (${c.code})`,
+      value: c.code
+    }))
+  );
+
+  readonly supportedCurrencyOptions = computed<DropdownOption<string>[]>(() =>
+    this.supportedCurrencies().map(c => ({ label: c, value: c }))
+  );
+
   readonly columns = signal<TableColumn<CompanyResponse>[]>([
     { key: 'code', header: 'Code' },
     { key: 'name', header: 'Company Name' },
-    { key: 'country', header: 'Country Code' },
+    { key: 'country', header: 'Country' },
     { key: 'status', header: 'Status' }
   ]);
 
   readonly companyForm = this.fb.nonNullable.group({
     name: ['', Validators.required],
-    code: ['', [Validators.required, Validators.pattern(/^[A-Z0-9]+$/)]],
+    code: ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9]+$/)]],
     country: ['', [Validators.required, Validators.pattern(/^[a-zA-Z]{2}$/)]]
   });
 
   readonly repForm = this.fb.nonNullable.group({
     fullName: ['', Validators.required],
     username: ['', Validators.required],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
     linkedBankName: ['', Validators.required],
+    password: ['', [Validators.required, Validators.pattern(PASSWORD_REGEX)]],
+    confirmPassword: ['', [Validators.required, matchPasswordValidator]],
     countryCode: ['', [Validators.required, Validators.pattern(/^[a-zA-Z]{2}$/)]],
-    baseCurrency: ['', [Validators.required, Validators.pattern(/^[a-zA-Z]{3}$/)]],
-    otp: ['', Validators.required]
+    baseCurrency: [''],
+    email: ['', [Validators.required, Validators.email]],
+    otp: [{ value: '', disabled: true }, [Validators.required, Validators.minLength(6), Validators.maxLength(6), Validators.pattern(/^[0-9]{6}$/)]]
   });
 
   readonly filteredCompanies = computed(() => {
@@ -128,8 +163,43 @@ export class Companies implements OnInit {
     return filtered;
   });
 
+  constructor() {
+    this.repForm.controls.password.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.repForm.controls.confirmPassword.updateValueAndValidity({ emitEvent: false });
+    });
+
+    this.repForm.controls.countryCode.valueChanges.pipe(takeUntilDestroyed()).subscribe(countryCode => {
+      if (this.showDrawer() && this.isOnboarding()) {
+        if (countryCode) {
+          this.resolveCurrencyForCountry(countryCode);
+        } else {
+          this.needsBaseCurrencySelection.set(false);
+          this.repForm.controls.baseCurrency.clearValidators();
+          this.repForm.controls.baseCurrency.setValue('');
+          this.repForm.controls.baseCurrency.updateValueAndValidity();
+        }
+      }
+    });
+
+    this.repForm.controls.email.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.isOtpSent()) {
+        this.resetOtpState();
+      }
+    });
+  }
+
   ngOnInit(): void {
+    this.forexService.loadCountries();
+    this.forexService.getSupportedCurrencies().pipe(
+      catchError(() => of([]))
+    ).subscribe(currencies => {
+      this.supportedCurrencies.set([...currencies].sort((a, b) => a.localeCompare(b)));
+    });
     this.loadCompanies();
+  }
+
+  ngOnDestroy(): void {
+    this.otpTimerSub?.unsubscribe();
   }
 
   loadCompanies(): void {
@@ -146,14 +216,41 @@ export class Companies implements OnInit {
   }
 
   openCreationDrawer(): void {
-    this.companyForm.reset();
-    this.repForm.reset();
+    this.resetForms();
     this.isOnboarding.set(false);
     this.showDrawer.set(true);
   }
 
   closeDrawer(): void {
     this.showDrawer.set(false);
+    this.resetForms();
+  }
+
+  onOnboardingToggle(enabled: boolean): void {
+    this.isOnboarding.set(enabled);
+    if (!enabled) {
+      this.resetRepForm();
+    }
+  }
+
+  confirmPasswordError(): string {
+    const ctrl = this.repForm.controls.confirmPassword;
+    if (ctrl.errors?.['required']) {
+      return 'Please confirm the password.';
+    }
+    if (ctrl.errors?.['passwordMismatch']) {
+      return 'Passwords do not match.';
+    }
+    return '';
+  }
+
+  onOtpInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const sanitized = input.value.replace(/[^0-9]/g, '');
+    if (input.value !== sanitized) {
+      input.value = sanitized;
+      this.repForm.controls.otp.setValue(sanitized);
+    }
   }
 
   sendOtp(): void {
@@ -166,7 +263,10 @@ export class Companies implements OnInit {
     this.authService.requestOtp({ email: this.repForm.controls.email.value, purpose: 'REGISTRATION' }).subscribe({
       next: () => {
         this.isSendingOtp.set(false);
-        this.toast.success('OTP sent to representative email.');
+        this.isOtpSent.set(true);
+        this.repForm.controls.otp.enable();
+        this.startOtpTimer();
+        this.toast.success('Verification code sent to representative email.');
       },
       error: () => {
         this.isSendingOtp.set(false);
@@ -174,27 +274,53 @@ export class Companies implements OnInit {
     });
   }
 
+  formatTime(seconds: number): string {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
   submitForm(): void {
     if (this.companyForm.invalid) {
       this.companyForm.markAllAsTouched();
+      if (this.isOnboarding()) {
+        this.repForm.markAllAsTouched();
+      }
       return;
     }
 
-    if (this.isOnboarding() && this.repForm.invalid) {
+    if (this.isOnboarding()) {
       this.repForm.markAllAsTouched();
-      return;
+
+      if (!this.isOtpSent()) {
+        this.toast.danger('Please verify the primary contact email address first.');
+        return;
+      }
+
+      if (this.isOtpExpired()) {
+        this.toast.danger('Verification code expired. Please request a new one.');
+        return;
+      }
+
+      if (this.repForm.invalid) {
+        return;
+      }
     }
 
     this.isSubmitting.set(true);
 
     if (this.isOnboarding()) {
       const company = this.companyForm.getRawValue();
-      const representative = this.repForm.getRawValue();
+      const { confirmPassword, ...repRaw } = this.repForm.getRawValue();
 
       company.code = company.code.toUpperCase();
       company.country = company.country.toUpperCase();
-      representative.countryCode = representative.countryCode.toUpperCase();
-      representative.baseCurrency = representative.baseCurrency.toUpperCase();
+
+      const representative = {
+        ...repRaw,
+        countryCode: repRaw.countryCode.toUpperCase(),
+        baseCurrency: repRaw.baseCurrency ? repRaw.baseCurrency.toUpperCase() : ''
+      };
 
       const payload = {
         company,
@@ -204,7 +330,7 @@ export class Companies implements OnInit {
       this.companyService.onboardCompany(payload).subscribe({
         next: () => {
           this.isSubmitting.set(false);
-          this.toast.success('Company boarded successfully.');
+          this.toast.success('Company onboarded successfully.');
           this.closeDrawer();
           this.loadCompanies();
         },
@@ -234,5 +360,81 @@ export class Companies implements OnInit {
 
   goToDetails(company: CompanyResponse): void {
     this.router.navigate(['/app/admin/companies', company.id]);
+  }
+
+  private resolveCurrencyForCountry(countryCode: string): void {
+    this.isResolvingCurrency.set(true);
+
+    this.forexService.getCurrencyForCountry(countryCode).pipe(
+      catchError(() => of(null))
+    ).subscribe(res => {
+      this.isResolvingCurrency.set(false);
+      const supportedList = this.supportedCurrencies();
+
+      let resolvedCurrency: string | null = null;
+      if (res) {
+        try {
+          const parsed = typeof res === 'string' ? JSON.parse(res) : res;
+          if (parsed && parsed.currency) {
+            resolvedCurrency = parsed.currency;
+          }
+        } catch {
+          resolvedCurrency = typeof res === 'string' ? res : null;
+        }
+      }
+
+      if (resolvedCurrency && supportedList.includes(resolvedCurrency)) {
+        this.needsBaseCurrencySelection.set(false);
+        this.repForm.controls.baseCurrency.clearValidators();
+        this.repForm.controls.baseCurrency.setValue(resolvedCurrency);
+      } else {
+        this.needsBaseCurrencySelection.set(true);
+        this.repForm.controls.baseCurrency.setValidators([Validators.required]);
+        this.repForm.controls.baseCurrency.setValue('');
+      }
+      this.repForm.controls.baseCurrency.updateValueAndValidity();
+    });
+  }
+
+  private startOtpTimer(): void {
+    this.otpTimerSub?.unsubscribe();
+    this.isOtpExpired.set(false);
+    this.otpTimeRemaining.set(120);
+
+    const endTime = Date.now() + 120000;
+
+    this.otpTimerSub = timer(0, 1000).subscribe(() => {
+      const remaining = Math.max(0, Math.round((endTime - Date.now()) / 1000));
+      this.otpTimeRemaining.set(remaining);
+
+      if (remaining <= 0) {
+        this.isOtpExpired.set(true);
+        this.otpTimerSub?.unsubscribe();
+      }
+    });
+  }
+
+  private resetOtpState(): void {
+    this.isOtpSent.set(false);
+    this.isOtpExpired.set(true);
+    this.otpTimeRemaining.set(0);
+    this.otpTimerSub?.unsubscribe();
+    this.repForm.controls.otp.setValue('');
+    this.repForm.controls.otp.disable();
+  }
+
+  private resetRepForm(): void {
+    this.repForm.reset();
+    this.needsBaseCurrencySelection.set(false);
+    this.isResolvingCurrency.set(false);
+    this.repForm.controls.baseCurrency.clearValidators();
+    this.repForm.controls.baseCurrency.setValue('');
+    this.repForm.controls.baseCurrency.updateValueAndValidity();
+    this.resetOtpState();
+  }
+
+  private resetForms(): void {
+    this.companyForm.reset();
+    this.resetRepForm();
   }
 }

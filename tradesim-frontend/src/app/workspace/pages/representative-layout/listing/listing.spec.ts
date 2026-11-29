@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { FormArray } from '@angular/forms';
-import { of } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { Listing } from './listing';
@@ -12,19 +12,14 @@ import { StockService } from '../../../../services/stock/stock-service';
 import { ExchangeService } from '../../../../services/exchange/exchange-service';
 import { ListingService } from '../../../../services/listing/listing-service';
 import { UserService } from '../../../../services/user/user-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
+import { AppNotification } from '../../../../models/notification';
 
 describe('Listing', () => {
   let component: Listing;
   let fixture: ComponentFixture<Listing>;
-
-  const mockActivatedRoute = {
-    parent: {
-      snapshot: { paramMap: { get: () => 'test-company-123' } }
-    },
-    snapshot: {
-      paramMap: { get: () => 'test-company-123' }
-    }
-  };
+  let queryParams$: BehaviorSubject<Record<string, string>>;
+  let notificationEvents$: Subject<AppNotification>;
 
   const mockToastService = {
     success: vi.fn(),
@@ -61,6 +56,10 @@ describe('Listing', () => {
   };
 
   beforeEach(async () => {
+    vi.clearAllMocks();
+    queryParams$ = new BehaviorSubject<Record<string, string>>({});
+    notificationEvents$ = new Subject<AppNotification>();
+
     mockCompanyService.getCompany.mockReturnValue(of({ id: 'test-company-123', name: 'Test Corp' }));
     mockCompanyService.getRepresentatives.mockReturnValue(of([
       { userId: 'user-1', fullName: 'John Doe', status: 'ACTIVE', assignmentRole: 'PRIMARY_CONTACT' }
@@ -70,6 +69,17 @@ describe('Listing', () => {
     mockStockService.getStocks.mockReturnValue(of([]));
     mockStockService.getSectors.mockReturnValue(of(['TECHNOLOGY', 'FINANCE', 'HEALTHCARE']));
     mockListingService.getCompanyRequests.mockReturnValue(of([]));
+
+    const mockActivatedRoute = {
+      paramMap: of(convertToParamMap({ companyId: 'test-company-123' })),
+      queryParams: queryParams$.asObservable(),
+      parent: {
+        snapshot: { paramMap: convertToParamMap({ companyId: 'test-company-123' }) }
+      },
+      snapshot: {
+        paramMap: convertToParamMap({ companyId: 'test-company-123' })
+      }
+    };
 
     await TestBed.configureTestingModule({
       imports: [Listing],
@@ -81,7 +91,8 @@ describe('Listing', () => {
         { provide: StockService, useValue: mockStockService },
         { provide: ExchangeService, useValue: mockExchangeService },
         { provide: ListingService, useValue: mockListingService },
-        { provide: UserService, useValue: mockUserService }
+        { provide: UserService, useValue: mockUserService },
+        { provide: NotificationService, useValue: { notificationEvents$ } }
       ]
     }).compileComponents();
 
@@ -101,6 +112,29 @@ describe('Listing', () => {
     expect(component.sectors().length).toBe(3);
     expect(component.isPrimaryContact()).toBe(true);
     expect(component.isLoading()).toBe(false);
+  });
+
+  it('should switch activeTab from query params', () => {
+    queryParams$.next({ tab: 'APPROVALS' });
+    expect(component.activeTab()).toBe('APPROVALS');
+  });
+
+  it('should refresh requests and stocks on LISTING_REQUEST notification', () => {
+    mockListingService.getCompanyRequests.mockClear();
+    mockStockService.getStocks.mockClear();
+
+    notificationEvents$.next({
+      id: 'n-1',
+      message: 'Listing approved',
+      referenceId: 'req-1',
+      actionUrl: '/app/representative/test-company-123/listing?tab=OVERVIEW',
+      type: 'LISTING_REQUEST',
+      isRead: false,
+      createdAt: '2026-11-28T00:00:00Z'
+    });
+
+    expect(mockListingService.getCompanyRequests).toHaveBeenCalledWith('test-company-123');
+    expect(mockStockService.getStocks).toHaveBeenCalledTimes(1);
   });
 
   describe('Hybrid Listing Cap Table Logic', () => {

@@ -7,12 +7,15 @@ import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentRole;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
+import com.siddharth.tradesim_backend.company.model.Company;
 import com.siddharth.tradesim_backend.company.model.CompanyRepresentativeAssignment;
 import com.siddharth.tradesim_backend.company.model.dto.CompanyRepresentativeAssignmentResponse;
 import com.siddharth.tradesim_backend.company.model.dto.EligibleRepresentativeResponse;
 import com.siddharth.tradesim_backend.company.model.dto.PrimaryContactTransferResponse;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepository;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.user.UserException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,12 +32,11 @@ public class CompanyRepresentativeAssignmentService {
     private final CompanyRepresentativeAssignmentRepository companyRepresentativeAssignmentRepository;
     private final CompanyRepository companyRepository;
     private final AuthRepository authRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public CompanyRepresentativeAssignmentResponse assignRepresentative(UUID companyId, UUID targetUserId, UUID actingUserId) {
-        if (!companyRepository.existsById(companyId)) {
-            throw CompanyException.notFound("Company not found");
-        }
+        Company company = companyRepository.findById(companyId).orElseThrow(() -> CompanyException.notFound("Company not found"));
 
         User targetUser = authRepository.findById(targetUserId).orElseThrow(() -> UserException.notFound("User not found"));
 
@@ -55,6 +57,18 @@ public class CompanyRepresentativeAssignmentService {
                         .build());
 
         CompanyRepresentativeAssignment saved = companyRepresentativeAssignmentRepository.save(assignment);
+
+        if (!targetUserId.equals(actingUserId)) {
+            String roleLabel = assignmentRole == CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT ? "Primary Contact" : "Manager";
+            notificationService.notifyUser(
+                    targetUserId,
+                    "You have been assigned to " + company.getName() + " as " + roleLabel + ".",
+                    saved.getId().toString(),
+                    NotificationType.COMPANY_UPDATE,
+                    "/app/representative/" + companyId + "/overview"
+            );
+        }
+
         return toResponse(saved, targetUser);
     }
 
@@ -136,6 +150,7 @@ public class CompanyRepresentativeAssignmentService {
     public CompanyRepresentativeAssignmentResponse revokeRepresentative(UUID companyId, UUID targetUserId, UUID actingUserId) {
         assertCanManageRepresentatives(companyId, actingUserId);
 
+        Company company = companyRepository.findById(companyId).orElseThrow(() -> CompanyException.notFound("Company not found"));
         User targetUser = authRepository.findById(targetUserId).orElseThrow(() -> UserException.notFound("User not found"));
 
         CompanyRepresentativeAssignment assignment = companyRepresentativeAssignmentRepository
@@ -155,12 +170,23 @@ public class CompanyRepresentativeAssignmentService {
         assignment.setRevokedByUserId(actingUserId);
 
         CompanyRepresentativeAssignment saved = companyRepresentativeAssignmentRepository.save(assignment);
+
+        notificationService.notifyUser(
+                targetUserId,
+                "Your representative access for " + company.getName() + " has been revoked.",
+                saved.getId().toString(),
+                NotificationType.COMPANY_UPDATE,
+                "/app/portfolio"
+        );
+
         return toResponse(saved, targetUser);
     }
 
     @Transactional
     public PrimaryContactTransferResponse transferPrimaryContact(UUID companyId, UUID newPrimaryContactUserId, UUID actingUserId) {
         assertCanManageRepresentatives(companyId, actingUserId);
+
+        Company company = companyRepository.findById(companyId).orElseThrow(() -> CompanyException.notFound("Company not found"));
 
         CompanyRepresentativeAssignment currentPrimaryContact = companyRepresentativeAssignmentRepository
                 .findByCompanyIdAndStatusAndAssignmentRole(
@@ -184,6 +210,24 @@ public class CompanyRepresentativeAssignmentService {
 
         companyRepresentativeAssignmentRepository.save(currentPrimaryContact);
         companyRepresentativeAssignmentRepository.save(newPrimaryContact);
+
+        notificationService.notifyUser(
+                newPrimaryContact.getUserId(),
+                "You are now the Primary Contact for " + company.getName() + ".",
+                companyId.toString(),
+                NotificationType.COMPANY_UPDATE,
+                "/app/representative/" + companyId + "/team"
+        );
+
+        if (!currentPrimaryContact.getUserId().equals(actingUserId)) {
+            notificationService.notifyUser(
+                    currentPrimaryContact.getUserId(),
+                    "Your Primary Contact role for " + company.getName() + " has been transferred.",
+                    companyId.toString(),
+                    NotificationType.COMPANY_UPDATE,
+                    "/app/representative/" + companyId + "/team"
+            );
+        }
 
         return new PrimaryContactTransferResponse(
                 companyId,

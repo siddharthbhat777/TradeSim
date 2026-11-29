@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, OnDestroy, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SegmentedControl } from '../../../shared/components/segmented-control/segmented-control';
 import { OngoingIpos } from './ongoing-ipos/ongoing-ipos';
 import { AppliedIpos } from './applied-ipos/applied-ipos';
@@ -22,7 +24,10 @@ export type IpoTab = 'ONGOING' | 'APPLIED' | 'UPCOMING';
   styleUrl: './ipo.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Ipo implements OnDestroy {
+export class Ipo implements OnInit, OnDestroy {
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+
   readonly activeTab = signal<IpoTab>('ONGOING');
   readonly isMobile = signal<boolean>(false);
 
@@ -37,6 +42,15 @@ export class Ipo implements OnDestroy {
       this.isMobile.set(e.matches);
     };
     this.mediaQueryList.addEventListener('change', this.mediaQueryListener);
+  }
+
+  ngOnInit(): void {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const tab = params['tab'] as IpoTab;
+      if (tab && ['ONGOING', 'APPLIED', 'UPCOMING'].includes(tab)) {
+        this.activeTab.set(tab);
+      }
+    });
   }
 
   ngOnDestroy(): void {

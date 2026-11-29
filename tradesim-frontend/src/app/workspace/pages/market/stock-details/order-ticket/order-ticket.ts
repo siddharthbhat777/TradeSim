@@ -32,6 +32,7 @@ export class OrderTicket {
   readonly wallet = input.required<Wallet | null>();
   readonly baseCurrency = input.required<string>();
   readonly supportedCurrencies = input.required<string[]>();
+  readonly availableShares = input<number>(0);
 
   readonly reviewOrder = output<OrderTicketPayload>();
   readonly openDeposit = output<string>();
@@ -90,6 +91,7 @@ export class OrderTicket {
   readonly financials = computed(() => {
     const qty = this.orderQuantity();
     const type = this.orderType();
+    const side = this.orderSide();
     const price = type === 'LIMIT' ? (this.limitPrice() ?? 0) : this.stock().currentPrice;
 
     const subtotalInStockCurrency = qty * price;
@@ -102,11 +104,15 @@ export class OrderTicket {
       if (bucket) available = bucket.availableBalance;
     }
 
-    const hasFunds = this.orderSide() === 'SELL' || available > 0;
+    const hasFunds = side === 'SELL' || available > 0;
+    const hasShares = side === 'BUY' || (this.availableShares() > 0 && qty <= this.availableShares());
+    const canReview = side === 'BUY' ? hasFunds : hasShares;
 
     return {
       subtotalInStockCurrency,
-      hasFunds
+      hasFunds,
+      hasShares,
+      canReview
     };
   });
 
@@ -121,6 +127,13 @@ export class OrderTicket {
         if (firstOther) this.customCurrency.set(firstOther);
       }
     });
+  }
+
+  setMaxQuantity(): void {
+    const max = this.availableShares();
+    if (max > 0) {
+      this.orderQuantity.set(max);
+    }
   }
 
   onReviewClick(): void {

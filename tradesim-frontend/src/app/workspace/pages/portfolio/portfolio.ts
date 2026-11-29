@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Summary } from './summary/summary';
 import { HistoryChart } from './history-chart/history-chart';
 import { Allocation } from './allocation/allocation';
@@ -7,6 +8,7 @@ import { HoldingsTable } from './holdings-table/holdings-table';
 import { PortfolioService } from '../../../services/portfolio/portfolio-service';
 import { RiskService } from '../../../services/risk/risk-service';
 import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
+import { NotificationService } from '../../../services/notification/notification-service';
 import { AreaChartData } from '../../../shared/components/charts/area-chart/area-chart';
 import { PieChartData } from '../../../shared/components/charts/pie-chart-container/pie-chart/pie-chart';
 import { RiskResponse } from '../../../models/risk';
@@ -22,6 +24,8 @@ export class Portfolio implements OnInit {
   private readonly portfolioService = inject(PortfolioService);
   private readonly riskService = inject(RiskService);
   private readonly tradingAccountService = inject(TradingAccountService);
+  private readonly notificationService = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly portfolio = this.portfolioService.portfolio;
   readonly historyData = signal<AreaChartData[]>([]);
@@ -69,6 +73,18 @@ export class Portfolio implements OnInit {
       this.tradingAccountService.loadTradingAccount();
     }
 
+    this.loadData();
+
+    this.notificationService.notificationEvents$.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(event => {
+      if (['ORDER_FILLED', 'MARGIN_LIQUIDATION', 'CAP_TABLE_ALLOCATION', 'IPO_ALLOTMENT'].includes(event.type)) {
+        this.loadData();
+      }
+    });
+  }
+
+  private loadData(): void {
     this.portfolioService.loadPortfolio();
 
     this.portfolioService.getPortfolioHistory().subscribe(history => {

@@ -26,6 +26,8 @@ import com.siddharth.tradesim_backend.ipo.model.dto.IpoSubscriptionResponse;
 import com.siddharth.tradesim_backend.ipo.repository.IpoOfferRepository;
 import com.siddharth.tradesim_backend.ipo.repository.IpoSubscriptionRepository;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.position.PositionRepository;
 import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.stock.StockRepository;
@@ -56,6 +58,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -106,6 +109,9 @@ class IpoServiceTest {
 
     @Mock
     private FxFeeService fxFeeService;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private IpoService ipoService;
@@ -167,6 +173,50 @@ class IpoServiceTest {
                 "Only an active primary contact can submit IPO offers"
         );
         verify(exchangeService).assertExchangeActive(stock.getExchangeId());
+        verify(notificationService).publishAdminSync("IPO_UPDATE");
+    }
+
+    @Test
+    void shouldAllowIpoSubmissionForHybridStockWithExistingCapTableShares() {
+        UUID companyId = UUID.randomUUID();
+        UUID stockId = UUID.randomUUID();
+        UUID primaryContactUserId = UUID.randomUUID();
+
+        CreateIpoOfferRequest request = new CreateIpoOfferRequest(
+                BigDecimal.valueOf(100),
+                750,
+                2,
+                Instant.now().minusSeconds(60),
+                Instant.now().plusSeconds(600)
+        );
+
+        Company company = Company.builder().id(companyId).name("Hybrid Co").status(CompanyStatus.ACTIVE).build();
+        Stock hybridStock = Stock.builder()
+                .id(stockId)
+                .companyId(companyId)
+                .symbol("HYBRID")
+                .exchangeId(UUID.randomUUID())
+                .totalIssuedShares(500)
+                .tradableFloatShares(500)
+                .status(StockStatus.HALTED)
+                .build();
+        Exchange exchange = Exchange.builder().id(hybridStock.getExchangeId()).name("NSE").currency("INR").build();
+
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(stockRepository.findById(stockId)).thenReturn(Optional.of(hybridStock));
+        when(exchangeRepository.findById(hybridStock.getExchangeId())).thenReturn(Optional.of(exchange));
+        when(ipoOfferRepository.existsByStockIdAndStatusIn(eq(stockId), any())).thenReturn(false);
+        when(ipoOfferRepository.save(any(IpoOffer.class))).thenAnswer(invocation -> {
+            IpoOffer offer = invocation.getArgument(0);
+            offer.setId(UUID.randomUUID());
+            return offer;
+        });
+
+        IpoOfferResponse response = ipoService.submitIpoOffer(companyId, stockId, primaryContactUserId, request);
+
+        assertThat(response.totalSharesOffered()).isEqualTo(1500);
+        assertThat(response.status()).isEqualTo(IpoOfferStatus.PENDING_APPROVAL);
+        verify(notificationService).publishAdminSync("IPO_UPDATE");
     }
 
     @Test
@@ -269,12 +319,13 @@ class IpoServiceTest {
         UUID companyId = UUID.randomUUID();
         UUID stockId = UUID.randomUUID();
         UUID adminUserId = UUID.randomUUID();
+        UUID submittedByUserId = UUID.randomUUID();
 
         IpoOffer ipoOffer = IpoOffer.builder()
                 .id(ipoOfferId)
                 .companyId(companyId)
                 .stockId(stockId)
-                .submittedByUserId(UUID.randomUUID())
+                .submittedByUserId(submittedByUserId)
                 .issuePrice(BigDecimal.valueOf(125.50))
                 .sharesPerAllottee(100)
                 .maxAllottees(5)
@@ -313,6 +364,57 @@ class IpoServiceTest {
 
         assertThat(response.status()).isEqualTo(IpoOfferStatus.SUBSCRIPTION_OPEN);
         assertThat(response.reviewedByUserId()).isEqualTo(adminUserId);
+        verify(notificationService).notifyUser(
+                eq(submittedByUserId),
+                eq("Your IPO offer for AAPL has been approved."),
+                eq(ipoOfferId.toString()),
+                eq(NotificationType.IPO_REQUEST),
+                eq("/app/representative/" + companyId + "/ipo?tab=OVERVIEW")
+        );
+    }
+
+    @Test
+    void shouldRejectPendingIpoOfferAndNotifySubmitter() {
+        UUID ipoOfferId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+        UUID stockId = UUID.randomUUID();
+        UUID adminUserId = UUID.randomUUID();
+        UUID submittedByUserId = UUID.randomUUID();
+
+        IpoOffer ipoOffer = IpoOffer.builder()
+                .id(ipoOfferId)
+                .companyId(companyId)
+                .stockId(stockId)
+                .submittedByUserId(submittedByUserId)
+                .issuePrice(BigDecimal.valueOf(125.50))
+                .sharesPerAllottee(100)
+                .maxAllottees(5)
+                .subscriptionStartAt(Instant.now().minusSeconds(60))
+                .subscriptionEndAt(Instant.now().plusSeconds(600))
+                .status(IpoOfferStatus.PENDING_APPROVAL)
+                .build();
+
+        Company company = Company.builder().id(companyId).name("Apple Inc").status(CompanyStatus.ACTIVE).build();
+        Stock stock = Stock.builder().id(stockId).symbol("AAPL").companyId(companyId).exchangeId(UUID.randomUUID()).status(StockStatus.HALTED).build();
+        Exchange exchange = Exchange.builder().id(stock.getExchangeId()).name("NYSE").currency("USD").build();
+
+        when(ipoOfferRepository.findById(ipoOfferId)).thenReturn(Optional.of(ipoOffer));
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(stockRepository.findById(stockId)).thenReturn(Optional.of(stock));
+        when(exchangeRepository.findById(stock.getExchangeId())).thenReturn(Optional.of(exchange));
+        when(ipoOfferRepository.save(any(IpoOffer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        IpoOfferResponse response = ipoService.rejectIpoOffer(ipoOfferId, "Incomplete filing", adminUserId);
+
+        assertThat(response.status()).isEqualTo(IpoOfferStatus.REJECTED);
+        assertThat(response.rejectionReason()).isEqualTo("Incomplete filing");
+        verify(notificationService).notifyUser(
+                eq(submittedByUserId),
+                eq("Your IPO offer for AAPL has been rejected."),
+                eq(ipoOfferId.toString()),
+                eq(NotificationType.IPO_REQUEST),
+                eq("/app/representative/" + companyId + "/ipo?tab=HISTORY")
+        );
     }
 
     @Test
@@ -390,6 +492,7 @@ class IpoServiceTest {
         UUID companyId = UUID.randomUUID();
         UUID stockId = UUID.randomUUID();
         UUID adminUserId = UUID.randomUUID();
+        UUID submittedByUserId = UUID.randomUUID();
         UUID userOneId = UUID.randomUUID();
         UUID userTwoId = UUID.randomUUID();
 
@@ -397,7 +500,7 @@ class IpoServiceTest {
                 .id(ipoOfferId)
                 .companyId(companyId)
                 .stockId(stockId)
-                .submittedByUserId(UUID.randomUUID())
+                .submittedByUserId(submittedByUserId)
                 .issuePrice(BigDecimal.valueOf(100))
                 .sharesPerAllottee(50)
                 .maxAllottees(2)
@@ -525,6 +628,97 @@ class IpoServiceTest {
         verify(ledgerService, times(2)).recordIpoAllotmentDebit(any(WalletBucket.class), any(TradingAccount.class), eq(BigDecimal.valueOf(5000)), eq(stockId), eq(ipoOfferId));
         verify(stockService).activateStockFromIpoAllotment(stockId, 100, 100);
         verify(ipoSubscriptionRepository).saveAll(anyList());
+        verify(notificationService).notifyUser(
+                eq(submittedByUserId),
+                eq("Your IPO offer for TS_MOTORS has been finalized."),
+                eq(ipoOfferId.toString()),
+                eq(NotificationType.IPO_REQUEST),
+                eq("/app/representative/" + companyId + "/ipo?tab=HISTORY")
+        );
+        verify(notificationService, times(2)).notifyUser(
+                any(UUID.class),
+                contains("Congratulations! You were allotted 50 shares in the TS_MOTORS IPO."),
+                anyString(),
+                eq(NotificationType.IPO_ALLOTMENT),
+                eq("/app/ipo?tab=APPLIED")
+        );
+    }
+
+    @Test
+    void shouldNotifyBothWinnersAndLosersOnOversubscribedIpoFinalization() {
+        UUID ipoOfferId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+        UUID stockId = UUID.randomUUID();
+        UUID adminUserId = UUID.randomUUID();
+        UUID submittedByUserId = UUID.randomUUID();
+        UUID userOneId = UUID.randomUUID();
+        UUID userTwoId = UUID.randomUUID();
+
+        IpoOffer ipoOffer = IpoOffer.builder()
+                .id(ipoOfferId)
+                .companyId(companyId)
+                .stockId(stockId)
+                .submittedByUserId(submittedByUserId)
+                .issuePrice(BigDecimal.valueOf(100))
+                .sharesPerAllottee(10)
+                .maxAllottees(1)
+                .subscriptionStartAt(Instant.now().minusSeconds(600))
+                .subscriptionEndAt(Instant.now().minusSeconds(60))
+                .status(IpoOfferStatus.SUBSCRIPTION_OPEN)
+                .build();
+
+        Company company = Company.builder().id(companyId).name("Acme").status(CompanyStatus.ACTIVE).build();
+        Stock stock = Stock.builder().id(stockId).companyId(companyId).exchangeId(UUID.randomUUID()).symbol("ACME").status(StockStatus.HALTED).build();
+        Exchange exchange = Exchange.builder().id(stock.getExchangeId()).name("NSE").currency("INR").build();
+
+        IpoSubscription subOne = IpoSubscription.builder().id(UUID.randomUUID()).ipoOfferId(ipoOfferId).userId(userOneId).lockedAmount(BigDecimal.valueOf(1000)).allottedShares(0).status(IpoSubscriptionStatus.SUBMITTED).build();
+        IpoSubscription subTwo = IpoSubscription.builder().id(UUID.randomUUID()).ipoOfferId(ipoOfferId).userId(userTwoId).lockedAmount(BigDecimal.valueOf(1000)).allottedShares(0).status(IpoSubscriptionStatus.SUBMITTED).build();
+
+        TradingAccount accOne = TradingAccount.builder().id(UUID.randomUUID()).userId(userOneId).baseCurrency("INR").marginLoan(BigDecimal.ZERO).leverage(5).build();
+        TradingAccount accTwo = TradingAccount.builder().id(UUID.randomUUID()).userId(userTwoId).baseCurrency("INR").marginLoan(BigDecimal.ZERO).leverage(5).build();
+
+        User u1 = User.builder().id(userOneId).countryCode("US").build();
+        User u2 = User.builder().id(userTwoId).countryCode("US").build();
+
+        Wallet w1 = Wallet.builder().id(UUID.randomUUID()).build();
+        WalletBucket b1 = WalletBucket.builder().balance(BigDecimal.valueOf(5000)).lockedBalance(BigDecimal.valueOf(1000)).build();
+        Wallet w2 = Wallet.builder().id(UUID.randomUUID()).build();
+        WalletBucket b2 = WalletBucket.builder().balance(BigDecimal.valueOf(5000)).lockedBalance(BigDecimal.valueOf(1000)).build();
+
+        when(ipoOfferRepository.findById(ipoOfferId)).thenReturn(Optional.of(ipoOffer));
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(stockRepository.findById(stockId)).thenReturn(Optional.of(stock));
+        when(exchangeRepository.findById(stock.getExchangeId())).thenReturn(Optional.of(exchange));
+        when(ipoSubscriptionRepository.findByIpoOfferIdOrderByCreatedAtAsc(ipoOfferId)).thenReturn(List.of(subOne, subTwo));
+        when(tradingAccountService.getTradingAccountByUserIdForUpdate(userOneId)).thenReturn(accOne);
+        when(tradingAccountService.getTradingAccountByUserIdForUpdate(userTwoId)).thenReturn(accTwo);
+        when(authRepository.findById(userOneId)).thenReturn(Optional.of(u1));
+        when(authRepository.findById(userTwoId)).thenReturn(Optional.of(u2));
+        when(walletService.getWalletByUserId(userOneId)).thenReturn(w1);
+        when(walletService.getWalletByUserId(userTwoId)).thenReturn(w2);
+        when(walletService.getBucketForUpdate(w1.getId(), "INR")).thenReturn(b1);
+        when(walletService.getBucketForUpdate(w2.getId(), "INR")).thenReturn(b2);
+        when(positionRepository.findByUserIdAndStockId(any(), eq(stockId))).thenReturn(Optional.empty());
+        when(forexService.convert(any(), any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(fxFeeService.calculateConversionFee(any(), any(), any())).thenReturn(BigDecimal.ZERO);
+        when(ipoOfferRepository.save(any(IpoOffer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ipoService.finalizeIpoOffer(ipoOfferId, adminUserId);
+
+        verify(notificationService).notifyUser(
+                any(UUID.class),
+                contains("Congratulations! You were allotted 10 shares in the ACME IPO."),
+                anyString(),
+                eq(NotificationType.IPO_ALLOTMENT),
+                eq("/app/ipo?tab=APPLIED")
+        );
+        verify(notificationService).notifyUser(
+                any(UUID.class),
+                contains("You were not allotted shares in the ACME IPO."),
+                anyString(),
+                eq(NotificationType.IPO_ALLOTMENT),
+                eq("/app/ipo?tab=APPLIED")
+        );
     }
 
     @Test

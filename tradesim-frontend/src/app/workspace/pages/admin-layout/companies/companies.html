@@ -66,7 +66,7 @@
     <div class="drawer-body">
         <div class="toggle-section">
             <app-toggle label="Include Primary Contact (Full Onboarding)" [ngModel]="isOnboarding()"
-                (ngModelChange)="isOnboarding.set($event)">
+                (ngModelChange)="onOnboardingToggle($event)">
             </app-toggle>
         </div>
 
@@ -82,10 +82,10 @@
                 <input appInput type="text" formControlName="code" placeholder="e.g. RELIANCE">
             </app-input>
 
-            <app-input label="Country Code" [required]="true" helperText="2-letter ISO code (e.g., IN, US)"
-                errorText="Valid 2-letter ISO country code is required.">
-                <input appInput type="text" formControlName="country" placeholder="e.g. IN" maxlength="2">
-            </app-input>
+            <app-dropdown label="Country" [options]="allCountryOptions()" formControlName="country" [searchable]="true"
+                searchPlaceholder="Search country..." placeholder="Select country" [required]="true"
+                errorText="Country selection is required.">
+            </app-dropdown>
         </form>
 
         @if (isOnboarding()) {
@@ -93,45 +93,81 @@
             <h3 class="section-title">Primary Contact</h3>
 
             <app-input label="Full Name" [required]="true" errorText="Full name is required.">
-                <input appInput type="text" formControlName="fullName">
+                <input appInput type="text" formControlName="fullName" placeholder="e.g. John Doe">
             </app-input>
 
             <app-input label="Username" [required]="true" errorText="Username is required.">
-                <input appInput type="text" formControlName="username">
+                <input appInput type="text" formControlName="username" placeholder="e.g. johndoe">
             </app-input>
+
+            <app-input label="Linked Bank Name" [required]="true" errorText="Linked bank name is required.">
+                <input appInput type="text" formControlName="linkedBankName" placeholder="e.g. HDFC Bank, ICICI Bank">
+            </app-input>
+
+            <app-input label="Password" [required]="true"
+                errorText="Must be 8+ chars with 1 uppercase, 1 number, and 1 special character (!@#$%^&*).">
+                <input appInput type="password" formControlName="password"
+                    placeholder="Min 8 chars, 1 uppercase, 1 number, 1 special">
+            </app-input>
+
+            <app-input label="Confirm Password" [required]="true" [errorText]="confirmPasswordError()">
+                <input appInput type="password" formControlName="confirmPassword" placeholder="Re-enter password">
+            </app-input>
+
+            <app-dropdown label="Country" [options]="allCountryOptions()" formControlName="countryCode"
+                [searchable]="true" searchPlaceholder="Search country..." placeholder="Select country" [required]="true"
+                [loading]="isResolvingCurrency()" errorText="Country selection is required.">
+            </app-dropdown>
+
+            @if (needsBaseCurrencySelection()) {
+            <app-dropdown label="Base Currency" [options]="supportedCurrencyOptions()" formControlName="baseCurrency"
+                [searchable]="true" searchPlaceholder="Search currency..." placeholder="Select base currency"
+                [required]="true" helperText="Native currency is not supported; choose a base wallet currency."
+                errorText="Base currency selection is required.">
+            </app-dropdown>
+            }
 
             <div class="otp-group">
                 <app-input class="flex-1" label="Email Address" [required]="true"
                     errorText="Valid email address is required.">
-                    <input appInput type="email" formControlName="email">
+                    <input appInput type="email" formControlName="email" placeholder="e.g. contact@company.com">
                 </app-input>
-                <app-button type="button" variant="secondary" [isLoading]="isSendingOtp()"
-                    (buttonClick)="sendOtp()">Send OTP</app-button>
+                <app-button type="button" variant="secondary"
+                    [disabled]="isSendingOtp() || (isOtpSent() && !isOtpExpired())" [isLoading]="isSendingOtp()"
+                    (buttonClick)="sendOtp()">
+                    {{ isOtpSent() ? 'Resend' : 'Verify' }}
+                </app-button>
             </div>
 
-            <app-input label="OTP" [required]="true" errorText="OTP is required.">
-                <input appInput type="text" formControlName="otp">
-            </app-input>
+            @if (isOtpSent()) {
+            <div class="otp-verification">
+                <app-input label="Verification Code (OTP)" [required]="true"
+                    errorText="Valid 6-digit numeric OTP is required.">
+                    <input appInput type="text" inputmode="numeric" maxlength="6" formControlName="otp"
+                        placeholder="Enter 6-digit code" (input)="onOtpInput($event)">
+                </app-input>
 
-            <app-input label="Password" [required]="true" errorText="Password is required (min 8 characters).">
-                <input appInput type="password" formControlName="password">
-            </app-input>
-
-            <app-input label="Linked Bank Name" [required]="true" errorText="Linked bank name is required.">
-                <input appInput type="text" formControlName="linkedBankName">
-            </app-input>
-
-            <app-input label="Base Currency" [required]="true" helperText="3-letter currency code (e.g., INR, USD)"
-                errorText="Valid 3-letter currency code is required.">
-                <input appInput type="text" formControlName="baseCurrency" placeholder="e.g. INR" maxlength="3">
-            </app-input>
+                @if (!isOtpExpired()) {
+                <div class="otp-timer-container">
+                    <div class="otp-progress-bar">
+                        <div class="otp-progress-fill" [style.width.%]="(otpTimeRemaining() / 120) * 100"></div>
+                    </div>
+                    <span class="otp-time-text">Code expires in {{ formatTime(otpTimeRemaining()) }}</span>
+                </div>
+                } @else {
+                <span class="otp-expired-text">Verification code expired. Please click Resend.</span>
+                }
+            </div>
+            }
         </form>
         }
     </div>
 
     <div class="drawer-footer">
         <app-button variant="secondary" [disabled]="isSubmitting()" (buttonClick)="closeDrawer()">Cancel</app-button>
-        <app-button variant="primary" [isLoading]="isSubmitting()" (buttonClick)="submitForm()">
+        <app-button variant="primary" [isLoading]="isSubmitting()"
+            [disabled]="isResolvingCurrency() || (isOnboarding() && (!isOtpSent() || isOtpExpired()))"
+            (buttonClick)="submitForm()">
             {{ isOnboarding() ? 'Onboard Company' : 'Create Company' }}
         </app-button>
     </div>

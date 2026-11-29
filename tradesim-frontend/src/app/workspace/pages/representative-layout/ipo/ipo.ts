@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 
 import { Card } from '../../../../shared/components/card/card';
@@ -19,6 +19,7 @@ import { CompanyService } from '../../../../services/company/company-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { UserService } from '../../../../services/user/user-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 
 import { CompanyResponse } from '../../../../models/company';
 import { Stock } from '../../../../models/stock';
@@ -50,11 +51,13 @@ export class Ipo implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly companyService = inject(CompanyService);
   private readonly stockService = inject(StockService);
   private readonly ipoService = inject(IpoService);
   private readonly userService = inject(UserService);
+  private readonly notificationService = inject(NotificationService);
 
   readonly isLoading = signal(true);
   readonly isApplying = signal(false);
@@ -131,11 +134,38 @@ export class Ipo implements OnInit {
   ]);
 
   ngOnInit(): void {
-    const id = this.route.parent?.snapshot.paramMap.get('companyId') || this.route.snapshot.paramMap.get('companyId');
-    if (id) {
-      this.companyId.set(id);
-      this.loadDashboardData(id);
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const id = params.get('companyId') || this.route.parent?.snapshot.paramMap.get('companyId');
+      if (id && id !== this.companyId()) {
+        this.companyId.set(id);
+        this.loadDashboardData(id);
+      }
+    });
+
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const tab = params['tab'] as 'OVERVIEW' | 'SUBSCRIPTIONS' | 'HISTORY';
+      if (tab && ['OVERVIEW', 'SUBSCRIPTIONS', 'HISTORY'].includes(tab)) {
+        this.isApplying.set(false);
+        this.activeTab.set(tab);
+      }
+    });
+
+    this.notificationService.notificationEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (event.type === 'IPO_REQUEST' && this.companyId()) {
+        this.refreshOffersAndStocks();
+      }
+    });
+  }
+
+  isSubscriptionWindowClosed(ipo: IpoOfferResponse): boolean {
+    return ipo.status === 'SUBSCRIPTION_OPEN' && new Date(ipo.subscriptionEndAt).getTime() <= Date.now();
+  }
+
+  getActiveIpoTitle(ipo: IpoOfferResponse): string {
+    if (ipo.status === 'PENDING_APPROVAL') {
+      return 'Awaiting Approval';
     }
+    return this.isSubscriptionWindowClosed(ipo) ? 'Window Closed — Awaiting Allotment' : 'Subscription Open';
   }
 
   private loadDashboardData(companyId: string): void {
@@ -188,6 +218,22 @@ export class Ipo implements OnInit {
       const sortedOffers = offers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       this.ipoOffers.set(sortedOffers);
       this.checkAndLoadSubscriptions(sortedOffers);
+    });
+  }
+
+  private refreshOffersAndStocks(): void {
+    forkJoin({
+      offers: this.ipoService.getCompanyIpoOffers(this.companyId()),
+      stocks: this.stockService.getStocks()
+    }).subscribe(({ offers, stocks }) => {
+      const sortedOffers = offers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.ipoOffers.set(sortedOffers);
+      this.checkAndLoadSubscriptions(sortedOffers);
+
+      const comp = this.company();
+      if (comp) {
+        this.activeStocks.set(stocks.filter(s => s.companyName === comp.name));
+      }
     });
   }
 

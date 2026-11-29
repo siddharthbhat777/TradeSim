@@ -7,6 +7,8 @@ import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.ExchangeException;
 import com.siddharth.tradesim_backend.exchange.model.Exchange;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
@@ -41,6 +43,7 @@ public class StockService {
     private final MarketStateService marketStateService;
     private final ExchangeRepository exchangeRepository;
     private final CompanyRepository companyRepository;
+    private final NotificationService notificationService;
 
     private record StockCap(UUID stockId, BigDecimal marketCap) {}
 
@@ -205,6 +208,13 @@ public class StockService {
 
                 for (Order order : openOrders) {
                     orderLifecycleService.cancelOrder(order);
+                    notificationService.notifyUser(
+                            order.getUserId(),
+                            "Your " + order.getSide() + " order for " + stock.getSymbol() + " was automatically cancelled because the stock was delisted.",
+                            order.getId().toString(),
+                            NotificationType.ORDER_CANCELLED,
+                            "/app/order"
+                    );
                 }
             }
             stock.setStatus(status);

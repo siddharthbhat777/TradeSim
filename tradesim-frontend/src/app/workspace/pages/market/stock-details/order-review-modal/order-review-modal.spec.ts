@@ -49,4 +49,40 @@ describe('OrderReviewModal', () => {
     component.executeOrder.emit();
     expect(emitSpy).toHaveBeenCalled();
   });
+
+  it('should display insufficient balance warning and deposit button for BUY orders', () => {
+    component.isOpen.set(true);
+    fixture.componentRef.setInput('payload', { ...mockPayload, orderSide: 'BUY' });
+    fixture.componentRef.setInput('orderEstimate', {
+      subtotalInFundingCurrency: 1500,
+      safetyBufferInFundingCurrency: 0,
+      fxFee: 0,
+      finalTotal: 1500,
+      hasFunds: false,
+      fundingCurrency: 'USD'
+    });
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Insufficient USD Balance');
+    expect(text).toContain('Deposit');
+  });
+
+  it('should display insufficient shares warning and hide deposit button for SELL orders', () => {
+    component.isOpen.set(true);
+    fixture.componentRef.setInput('payload', { ...mockPayload, orderSide: 'SELL' });
+    fixture.componentRef.setInput('orderEstimate', {
+      subtotalInFundingCurrency: 1500,
+      safetyBufferInFundingCurrency: 0,
+      fxFee: 0,
+      finalTotal: 1500,
+      hasFunds: false,
+      fundingCurrency: 'INR'
+    });
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Insufficient AAPL Shares');
+    expect(text).not.toContain('Deposit');
+  });
 });

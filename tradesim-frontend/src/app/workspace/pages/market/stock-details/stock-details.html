@@ -10,7 +10,7 @@
         <div class="stock-details__main">
             <div class="stock-details__chart-card">
                 <app-candlestick-chart [data]="chartData()" width="100%" [height]="420"
-                    currency="USD"></app-candlestick-chart>
+                    [currency]="s.currency"></app-candlestick-chart>
             </div>
 
             <div class="stock-details__stats-grid">
@@ -21,7 +21,7 @@
 
                 <app-card variant="surface">
                     <span class="stat-label">Market Cap</span>
-                    <strong class="stat-value">{{ s.marketCap | currency:'USD':'symbol':'1.0-0' }}</strong>
+                    <strong class="stat-value">{{ s.marketCap | formatCurrency:s.currency:'currency':0 }}</strong>
                 </app-card>
 
                 <app-card variant="surface">
@@ -37,16 +37,16 @@
         </div>
 
         <app-order-ticket [stock]="s" [wallet]="walletService.wallet()" [baseCurrency]="baseCurrency()"
-            [supportedCurrencies]="supportedCurrencies()" (reviewOrder)="onReviewOrder($event)"
-            (openDeposit)="onOpenDeposit($event)">
+            [supportedCurrencies]="supportedCurrencies()" [availableShares]="availableShares()"
+            (reviewOrder)="onReviewOrder($event)" (openDeposit)="onOpenDeposit($event)">
         </app-order-ticket>
     </div>
 </div>
 
 <app-order-review-modal [(isOpen)]="showReviewModal" [payload]="activeOrderPayload()" [stockSymbol]="s.symbol"
-    [baseCurrency]="baseCurrency()" [isEstimatingOrder]="isEstimatingOrder()" [orderEstimate]="orderEstimate()"
-    [isFetchingRate]="isFetchingRate()" [isSubmittingOrder]="isSubmittingOrder()" (openDeposit)="onOpenDeposit()"
-    (executeOrder)="onExecuteOrder()">
+    [stockCurrency]="s.currency" [baseCurrency]="baseCurrency()" [isEstimatingOrder]="isEstimatingOrder()"
+    [orderEstimate]="orderEstimate()" [isFetchingRate]="isFetchingRate()" [isSubmittingOrder]="isSubmittingOrder()"
+    (openDeposit)="onOpenDeposit()" (executeOrder)="onExecuteOrder()">
 </app-order-review-modal>
 
 @if (showFundModal()) {

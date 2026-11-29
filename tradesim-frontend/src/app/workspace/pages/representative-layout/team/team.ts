@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 
 import { Card } from '../../../../shared/components/card/card';
@@ -13,6 +14,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
 import { CompanyService } from '../../../../services/company/company-service';
 import { UserService } from '../../../../services/user/user-service';
+import { NotificationService } from '../../../../services/notification/notification-service';
 import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown/dropdown';
 
 import { CompanyRepresentativeAssignmentResponse, EligibleRepresentativeResponse } from '../../../../models/company';
@@ -51,6 +53,8 @@ export class Team implements OnInit {
   private readonly dialog = inject(DialogService);
   private readonly companyService = inject(CompanyService);
   private readonly userService = inject(UserService);
+  private readonly notificationService = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isLoading = signal(true);
   readonly isProcessing = signal(false);
@@ -127,15 +131,27 @@ export class Team implements OnInit {
   });
 
   ngOnInit(): void {
-    const id = this.route.parent?.snapshot.paramMap.get('companyId') || this.route.snapshot.paramMap.get('companyId');
-    if (id) {
-      this.companyId.set(id);
-      this.loadTeamData();
-    }
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const id = params.get('companyId') || this.route.parent?.snapshot.paramMap.get('companyId');
+      if (id && id !== this.companyId()) {
+        this.companyId.set(id);
+        this.loadTeamData(true);
+      }
+    });
+
+    this.notificationService.notificationEvents$.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(event => {
+      if (event.type === 'COMPANY_UPDATE' && event.actionUrl !== '/app/portfolio' && this.companyId()) {
+        this.loadTeamData(false);
+      }
+    });
   }
 
-  loadTeamData(): void {
-    this.isLoading.set(true);
+  loadTeamData(showLoader = true): void {
+    if (showLoader) {
+      this.isLoading.set(true);
+    }
     forkJoin({
       profile: this.userService.getProfile(),
       reps: this.companyService.getRepresentatives(this.companyId()),
@@ -173,7 +189,7 @@ export class Team implements OnInit {
         this.isProcessing.set(false);
         this.closeAddModal();
         this.toast.success('Representative added successfully.');
-        this.loadTeamData();
+        this.loadTeamData(false);
       },
       error: () => this.isProcessing.set(false)
     });
@@ -189,7 +205,7 @@ export class Team implements OnInit {
       onPrimary: () => {
         this.companyService.revokeRepresentative(this.companyId(), targetUserId).subscribe(() => {
           this.toast.success('Access revoked successfully.');
-          this.loadTeamData();
+          this.loadTeamData(false);
         });
       }
     });
@@ -206,7 +222,7 @@ export class Team implements OnInit {
       onPrimary: () => {
         this.companyService.transferPrimaryContact(this.companyId(), targetUserId).subscribe(() => {
           this.toast.success('Primary Contact role transferred successfully.');
-          this.loadTeamData();
+          this.loadTeamData(false);
         });
       }
     });

@@ -28,7 +28,7 @@
         <div class="stock-header__price-group">
             <span class="stock-header__price-label">Current Price</span>
             <div class="stock-header__price-value">
-                <app-price-indicator [value]="stock().currentPrice" [showArrow]="false" currency="USD"
+                <app-price-indicator [value]="stock().currentPrice" [showArrow]="false" [currency]="stock().currency"
                     [valueDecimals]="2"></app-price-indicator>
             </div>
         </div>

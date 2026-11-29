@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { take } from 'rxjs/operators';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
 import { ListingApprovals } from './listing-approvals/listing-approvals';
@@ -12,6 +12,7 @@ import { ListingService } from '../../../../services/listing/listing-service';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
 import { UserService } from '../../../../services/user/user-service';
+import { DataSyncService } from '../../../../services/data-sync/data-sync-service';
 import { ListingRequestResponse } from '../../../../models/listing';
 import { IpoOfferResponse } from '../../../../models/ipo';
 import { Wallet } from '../../../../models/wallet';
@@ -37,14 +38,15 @@ export class Approvals implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly listingService = inject(ListingService);
   private readonly ipoService = inject(IpoService);
   private readonly walletService = inject(WalletService);
   private readonly userService = inject(UserService);
+  private readonly dataSyncService = inject(DataSyncService);
 
   readonly isMobile = signal(false);
-  readonly highlightedId = signal<string | null>(null);
 
   readonly listings = signal<ListingRequestResponse[]>([]);
   readonly iposPending = signal<IpoOfferResponse[]>([]);
@@ -83,36 +85,41 @@ export class Approvals implements OnInit {
   }
 
   ngOnInit(): void {
-    this.route.queryParams.pipe(take(1)).subscribe(params => {
-      let hasParams = false;
-
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       if (params['type']) {
         const type = params['type'] as ApprovalTab;
         if (['Listing', 'IPO', 'Wallet'].includes(type)) {
           this.tabControl.setValue(type);
         }
-        hasParams = true;
-      }
-
-      if (params['id']) {
-        this.highlightedId.set(params['id']);
-        hasParams = true;
-      }
-
-      if (hasParams) {
-        this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams: {},
-          replaceUrl: true
-        });
       }
     });
 
-    this.loadData();
+    this.tabControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(tab => {
+      if (tab === 'IPO') {
+        this.refreshReadyIpos();
+      }
+    });
+
+    this.loadData(true);
+
+    this.dataSyncService.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE'].includes(event.type)) {
+        this.loadData(false);
+      }
+    });
   }
 
-  private loadData(): void {
-    this.isLoading.set(true);
+  refreshReadyIpos(): void {
+    this.ipoService.getReadyIpos().subscribe(readyIpos => {
+      readyIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.iposReady.set(readyIpos);
+    });
+  }
+
+  private loadData(showLoader: boolean): void {
+    if (showLoader) {
+      this.isLoading.set(true);
+    }
     forkJoin({
       listings: this.listingService.getPendingExchangeRequests(),
       pendingIpos: this.ipoService.getPendingIpos(),
@@ -132,6 +139,13 @@ export class Approvals implements OnInit {
         this.wallets.set(wallets);
         this.users.set(users);
         this.isLoading.set(false);
+
+        const typeParam = this.route.snapshot.queryParamMap.get('type') as ApprovalTab;
+        if (showLoader && typeParam && ['Listing', 'IPO', 'Wallet'].includes(typeParam)) {
+          setTimeout(() => {
+            this.tabControl.setValue(typeParam);
+          }, 0);
+        }
       },
       error: () => {
         this.isLoading.set(false);

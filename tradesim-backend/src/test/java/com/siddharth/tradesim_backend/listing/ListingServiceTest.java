@@ -18,6 +18,8 @@ import com.siddharth.tradesim_backend.listing.model.ListingRequest;
 import com.siddharth.tradesim_backend.listing.model.dto.CapTableEntryRequest;
 import com.siddharth.tradesim_backend.listing.model.dto.CreateListingRequest;
 import com.siddharth.tradesim_backend.listing.model.dto.ListingRequestResponse;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.position.PositionRepository;
 import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.stock.enums.MarketCapCategory;
@@ -70,6 +72,9 @@ class ListingServiceTest {
     @Mock
     private PositionRepository positionRepository;
 
+    @Mock
+    private NotificationService notificationService;
+
     @InjectMocks
     private ListingService listingService;
 
@@ -77,6 +82,7 @@ class ListingServiceTest {
     void shouldSubmitListingRequestAsManagerAndSetPendingInternalReview() {
         UUID companyId = UUID.randomUUID();
         UUID managerUserId = UUID.randomUUID();
+        UUID primaryContactUserId = UUID.randomUUID();
         UUID exchangeId = UUID.randomUUID();
 
         CreateListingRequest request = new CreateListingRequest(
@@ -99,6 +105,13 @@ class ListingServiceTest {
                 .assignmentRole(CompanyRepresentativeAssignmentRole.MANAGER)
                 .build();
 
+        CompanyRepresentativeAssignment primaryAssignment = CompanyRepresentativeAssignment.builder()
+                .companyId(companyId)
+                .userId(primaryContactUserId)
+                .assignmentRole(CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT)
+                .status(CompanyRepresentativeAssignmentStatus.ACTIVE)
+                .build();
+
         ExchangeResponse exchangeResponse = new ExchangeResponse(
                 exchangeId,
                 "Test Exchange",
@@ -113,6 +126,7 @@ class ListingServiceTest {
 
         when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
         when(assignmentRepository.findByCompanyIdAndUserId(companyId, managerUserId)).thenReturn(Optional.of(assignment));
+        when(assignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(companyId, CompanyRepresentativeAssignmentStatus.ACTIVE, CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT)).thenReturn(Optional.of(primaryAssignment));
         when(stockService.existsBySymbol("INFY")).thenReturn(false);
         when(listingRequestRepository.existsBySymbolAndStatusIn("INFY", List.of(ListingStatus.PENDING_INTERNAL_REVIEW, ListingStatus.PENDING_EXCHANGE_APPROVAL))).thenReturn(false);
         when(listingRequestRepository.save(any(ListingRequest.class))).thenAnswer(invocation -> {
@@ -129,6 +143,14 @@ class ListingServiceTest {
         assertThat(response.currency()).isEqualTo("USD");
         verify(companyRepresentativeAssignmentService).assertActiveRepresentativeAssignment(companyId, managerUserId);
         verify(exchangeService).assertExchangeActive(exchangeId);
+        verify(notificationService).notifyUser(
+                eq(primaryContactUserId),
+                eq("New listing request for INFY requires your internal review."),
+                anyString(),
+                eq(NotificationType.LISTING_REQUEST),
+                eq("/app/representative/" + companyId + "/listing?tab=APPROVALS")
+        );
+        verify(notificationService, never()).publishAdminSync(anyString());
     }
 
     @Test
@@ -184,6 +206,97 @@ class ListingServiceTest {
         assertThat(response.totalShares()).isEqualTo(1000);
         assertThat(response.capTable()).hasSize(1);
         assertThat(response.currency()).isEqualTo("USD");
+        verify(notificationService).publishAdminSync("LISTING_UPDATE");
+    }
+
+    @Test
+    void shouldApproveInternalListingRequestAndPublishAdminSyncAndNotifyManager() {
+        UUID listingRequestId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+        UUID managerUserId = UUID.randomUUID();
+        UUID primaryContactUserId = UUID.randomUUID();
+        UUID exchangeId = UUID.randomUUID();
+
+        ListingRequest listingRequest = ListingRequest.builder()
+                .id(listingRequestId)
+                .companyId(companyId)
+                .submittedByUserId(managerUserId)
+                .symbol("INFY")
+                .exchangeId(exchangeId)
+                .referencePrice(BigDecimal.valueOf(1500))
+                .sector(Sector.TECHNOLOGY)
+                .priceBandPercent(BigDecimal.TEN)
+                .status(ListingStatus.PENDING_INTERNAL_REVIEW)
+                .capTable(new ArrayList<>())
+                .build();
+
+        Company company = Company.builder().id(companyId).name("Infosys").status(CompanyStatus.ACTIVE).build();
+        ExchangeResponse exchangeResponse = new ExchangeResponse(
+                exchangeId, "Test Exchange", "TST", "US", "UTC", "USD",
+                LocalTime.of(9, 30), LocalTime.of(16, 0), com.siddharth.tradesim_backend.exchange.enums.ExchangeStatus.ACTIVE
+        );
+
+        when(listingRequestRepository.findById(listingRequestId)).thenReturn(Optional.of(listingRequest));
+        when(listingRequestRepository.save(any(ListingRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(exchangeService.fetchExchange(exchangeId)).thenReturn(exchangeResponse);
+
+        ListingRequestResponse response = listingService.approveInternalListingRequest(listingRequestId, primaryContactUserId);
+
+        assertThat(response.status()).isEqualTo(ListingStatus.PENDING_EXCHANGE_APPROVAL);
+        verify(notificationService).publishAdminSync("LISTING_UPDATE");
+        verify(notificationService).notifyUser(
+                eq(managerUserId),
+                eq("Your listing request for INFY passed internal review and was forwarded to the exchange."),
+                eq(listingRequestId.toString()),
+                eq(NotificationType.LISTING_REQUEST),
+                eq("/app/representative/" + companyId + "/listing?tab=OVERVIEW")
+        );
+    }
+
+    @Test
+    void shouldRejectInternalListingRequestAndNotifyManager() {
+        UUID listingRequestId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+        UUID managerUserId = UUID.randomUUID();
+        UUID primaryContactUserId = UUID.randomUUID();
+        UUID exchangeId = UUID.randomUUID();
+
+        ListingRequest listingRequest = ListingRequest.builder()
+                .id(listingRequestId)
+                .companyId(companyId)
+                .submittedByUserId(managerUserId)
+                .symbol("INFY")
+                .exchangeId(exchangeId)
+                .referencePrice(BigDecimal.valueOf(1500))
+                .sector(Sector.TECHNOLOGY)
+                .priceBandPercent(BigDecimal.TEN)
+                .status(ListingStatus.PENDING_INTERNAL_REVIEW)
+                .capTable(new ArrayList<>())
+                .build();
+
+        Company company = Company.builder().id(companyId).name("Infosys").status(CompanyStatus.ACTIVE).build();
+        ExchangeResponse exchangeResponse = new ExchangeResponse(
+                exchangeId, "Test Exchange", "TST", "US", "UTC", "USD",
+                LocalTime.of(9, 30), LocalTime.of(16, 0), com.siddharth.tradesim_backend.exchange.enums.ExchangeStatus.ACTIVE
+        );
+
+        when(listingRequestRepository.findById(listingRequestId)).thenReturn(Optional.of(listingRequest));
+        when(listingRequestRepository.save(any(ListingRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(exchangeService.fetchExchange(exchangeId)).thenReturn(exchangeResponse);
+
+        ListingRequestResponse response = listingService.rejectInternalListingRequest(listingRequestId, "Fix price", primaryContactUserId);
+
+        assertThat(response.status()).isEqualTo(ListingStatus.REJECTED);
+        assertThat(response.rejectionReason()).isEqualTo("Fix price");
+        verify(notificationService).notifyUser(
+                eq(managerUserId),
+                eq("Your listing request for INFY was rejected during internal review."),
+                eq(listingRequestId.toString()),
+                eq(NotificationType.LISTING_REQUEST),
+                eq("/app/representative/" + companyId + "/listing?tab=HISTORY")
+        );
     }
 
     @Test
@@ -324,11 +437,13 @@ class ListingServiceTest {
         UUID exchangeId = UUID.randomUUID();
         UUID stockId = UUID.randomUUID();
         UUID founderUserId = UUID.randomUUID();
+        UUID submitterId = UUID.randomUUID();
+        UUID primaryContactId = UUID.randomUUID();
 
         ListingRequest listingRequest = ListingRequest.builder()
                 .id(listingRequestId)
                 .companyId(companyId)
-                .submittedByUserId(UUID.randomUUID())
+                .submittedByUserId(submitterId)
                 .symbol("SLACK")
                 .exchangeId(exchangeId)
                 .referencePrice(BigDecimal.valueOf(120.00))
@@ -378,6 +493,13 @@ class ListingServiceTest {
                 com.siddharth.tradesim_backend.exchange.enums.ExchangeStatus.ACTIVE
         );
 
+        CompanyRepresentativeAssignment primaryAssignment = CompanyRepresentativeAssignment.builder()
+                .companyId(companyId)
+                .userId(primaryContactId)
+                .assignmentRole(CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT)
+                .status(CompanyRepresentativeAssignmentStatus.ACTIVE)
+                .build();
+
         when(listingRequestRepository.findById(listingRequestId)).thenReturn(Optional.of(listingRequest));
         when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
         when(stockService.createStockFromListingApproval(
@@ -393,6 +515,7 @@ class ListingServiceTest {
 
         when(positionRepository.findByUserIdAndStockId(founderUserId, stockId)).thenReturn(Optional.empty());
         when(listingRequestRepository.save(any(ListingRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(assignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(companyId, CompanyRepresentativeAssignmentStatus.ACTIVE, CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT)).thenReturn(Optional.of(primaryAssignment));
         when(exchangeService.fetchExchange(exchangeId)).thenReturn(exchangeResponse);
 
         ListingRequestResponse response = listingService.approveListingRequest(listingRequestId, adminUserId);
@@ -409,6 +532,28 @@ class ListingServiceTest {
         assertThat(savedPosition.getQuantity()).isEqualTo(1000);
         assertThat(savedPosition.getStockId()).isEqualTo(stockId);
         assertThat(savedPosition.getAverageBuyPrice()).isEqualByComparingTo(BigDecimal.ZERO);
+
+        verify(notificationService).notifyUser(
+                eq(founderUserId),
+                eq("You have been allocated 1000 shares of SLACK via cap table issuance."),
+                eq(listingRequestId.toString()),
+                eq(NotificationType.CAP_TABLE_ALLOCATION),
+                eq("/app/portfolio")
+        );
+        verify(notificationService).notifyUser(
+                eq(submitterId),
+                eq("Your listing request for SLACK has been approved."),
+                eq(listingRequestId.toString()),
+                eq(NotificationType.LISTING_REQUEST),
+                eq("/app/representative/" + companyId + "/listing?tab=OVERVIEW")
+        );
+        verify(notificationService).notifyUser(
+                eq(primaryContactId),
+                eq("Your listing request for SLACK has been approved."),
+                eq(listingRequestId.toString()),
+                eq(NotificationType.LISTING_REQUEST),
+                eq("/app/representative/" + companyId + "/listing?tab=OVERVIEW")
+        );
     }
 
     @Test
@@ -449,6 +594,7 @@ class ListingServiceTest {
         when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
         when(listingRequestRepository.findById(listingRequestId)).thenReturn(Optional.of(listingRequest));
         when(listingRequestRepository.save(any(ListingRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(assignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(companyId, CompanyRepresentativeAssignmentStatus.ACTIVE, CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT)).thenReturn(Optional.empty());
         when(exchangeService.fetchExchange(exchangeId)).thenReturn(exchangeResponse);
 
         ListingRequestResponse response = listingService.rejectListingRequest(listingRequestId, "Incomplete issuer details", adminUserId);
@@ -458,6 +604,13 @@ class ListingServiceTest {
         assertThat(response.reviewedByUserId()).isEqualTo(adminUserId);
         assertThat(response.approvedStockId()).isNull();
         assertThat(response.currency()).isEqualTo("USD");
+        verify(notificationService).notifyUser(
+                eq(representativeUserId),
+                eq("Your listing request for INFY has been rejected."),
+                eq(listingRequestId.toString()),
+                eq(NotificationType.LISTING_REQUEST),
+                eq("/app/representative/" + companyId + "/listing?tab=HISTORY")
+        );
     }
 
     @Test

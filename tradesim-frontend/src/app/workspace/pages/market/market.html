@@ -37,7 +37,7 @@
         @if (indexChartData().length > 0) {
         <div class="chart-container">
             <app-candlestick-chart [data]="indexChartData()" width="100%" [height]="350"
-                currency="USD"></app-candlestick-chart>
+                [currency]="currentExchangeCurrency()"></app-candlestick-chart>
         </div>
         } @else {
         <app-card>

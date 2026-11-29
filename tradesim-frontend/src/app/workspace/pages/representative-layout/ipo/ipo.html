@@ -45,8 +45,7 @@
             </div>
             <div class="status-content">
                 <div class="header-row">
-                    <h2 class="heading-lg m-0">{{ ipo.status === 'SUBSCRIPTION_OPEN' ? 'Subscription Open' : 'Awaiting
-                        Approval' }}</h2>
+                    <h2 class="heading-lg m-0">{{ getActiveIpoTitle(ipo) }}</h2>
                     <span class="symbol-badge" [class.open]="ipo.status === 'SUBSCRIPTION_OPEN'"
                         [class.pending]="ipo.status === 'PENDING_APPROVAL'">{{ ipo.symbol }}</span>
                 </div>
@@ -67,13 +66,23 @@
                         <span class="metric-label">Total Offered</span>
                         <span class="metric-value">{{ ipo.totalSharesOffered }}</span>
                     </div>
+                    <div class="metric">
+                        <span class="metric-label">Subscription Opens</span>
+                        <span class="metric-value">{{ ipo.subscriptionStartAt | date:'medium' }}</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Subscription Closes</span>
+                        <span class="metric-value">{{ ipo.subscriptionEndAt | date:'medium' }}</span>
+                    </div>
                 </div>
                 <div class="progress-track mt-4">
                     <div class="step completed">Drafted</div>
                     <div class="step" [class.completed]="ipo.status === 'SUBSCRIPTION_OPEN'"
                         [class.active]="ipo.status === 'PENDING_APPROVAL'">Admin Approval</div>
-                    <div class="step" [class.active]="ipo.status === 'SUBSCRIPTION_OPEN'">Subscription Window</div>
-                    <div class="step">Allotted</div>
+                    <div class="step" [class.completed]="isSubscriptionWindowClosed(ipo)"
+                        [class.active]="ipo.status === 'SUBSCRIPTION_OPEN' && !isSubscriptionWindowClosed(ipo)">
+                        Subscription Window</div>
+                    <div class="step" [class.active]="isSubscriptionWindowClosed(ipo)">Allotted</div>
                 </div>
             </div>
         </app-card>
@@ -170,7 +179,7 @@
 
     @if (activeTab() === 'HISTORY') {
     <app-card>
-        <app-table variant="flush" [columns]="historyColumns()" [data]="historyIpos()"
+        <app-table variant="flush" [columns]="historyColumns()" [data]="historyIpos()" [interactiveRows]="true"
             emptyText="No IPO history found.">
             <ng-template tableCell="symbol" let-val><span class="font-bold">{{ val }}</span></ng-template>
 
@@ -190,12 +199,46 @@
                 <div class="reason-cell">
                     <span class="text-muted">{{ val || '--' }}</span>
                     @if (row.status === 'REJECTED' && isPrimaryContact()) {
-                    <app-button variant="outline" size="small" (buttonClick)="redraft(row)">Re-draft</app-button>
+                    <app-button variant="outline" size="small"
+                        (buttonClick)="redraft(row); $event.stopPropagation()">Re-draft</app-button>
                     }
                 </div>
             </ng-template>
 
             <ng-template tableCell="createdAt" let-val>{{ val | date:'mediumDate' }}</ng-template>
+
+            <ng-template tableExpandedRow let-row="row">
+                <div class="expanded-details">
+                    <div class="expanded-grid">
+                        <div class="metric-item">
+                            <span class="label">Subscription Opens</span>
+                            <span class="value">{{ row.subscriptionStartAt | date:'medium' }}</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="label">Subscription Closes</span>
+                            <span class="value">{{ row.subscriptionEndAt | date:'medium' }}</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="label">Exchange</span>
+                            <span class="value">{{ row.exchangeName }}</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="label">Shares per Allottee</span>
+                            <span class="value">{{ row.sharesPerAllottee | number }}</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="label">Max Allottees</span>
+                            <span class="value">{{ row.maxAllottees | number }}</span>
+                        </div>
+                        @if (row.finalizedAt) {
+                        <div class="metric-item">
+                            <span class="label">Finalized At</span>
+                            <span class="value">{{ row.finalizedAt | date:'medium' }}</span>
+                        </div>
+                        }
+                    </div>
+                </div>
+            </ng-template>
         </app-table>
     </app-card>
     }

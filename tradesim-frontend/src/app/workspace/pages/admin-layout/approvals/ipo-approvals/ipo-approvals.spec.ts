@@ -100,6 +100,18 @@ describe('IpoApprovals', () => {
     expect(component).toBeTruthy();
   });
 
+  it('should emit readyTabSelected only when switching to READY tab', () => {
+    const readySpy = vi.spyOn(component.readyTabSelected, 'emit');
+
+    component.onTabChange('READY');
+    expect(component.activeTab()).toBe('READY');
+    expect(readySpy).toHaveBeenCalledTimes(1);
+
+    component.onTabChange('PENDING');
+    expect(component.activeTab()).toBe('PENDING');
+    expect(readySpy).toHaveBeenCalledTimes(1);
+  });
+
   it('should approve an IPO and emit processed event', () => {
     const processedSpy = vi.spyOn(component.processed, 'emit');
 

@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, DestroyRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-
 import { Card } from '../../../../shared/components/card/card';
 import { Badge } from '../../../../shared/components/badge/badge';
 import { Table, TableColumn, TableCellDirective } from '../../../../shared/components/table/table';
@@ -12,7 +12,6 @@ import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown
 import { CandlestickChart, CandlestickData } from '../../../../shared/components/charts/candlestick-chart/candlestick-chart';
 import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
 import { Button } from '../../../../shared/components/button/button';
-
 import { ExchangeService } from '../../../../services/exchange/exchange-service';
 import { MarketIndexService } from '../../../../services/market-index/market-index-service';
 import { UserService } from '../../../../services/user/user-service';
@@ -20,7 +19,7 @@ import { CompanyService } from '../../../../services/company/company-service';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { ListingService } from '../../../../services/listing/listing-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
-
+import { DataSyncService } from '../../../../services/data-sync/data-sync-service';
 import { Exchange } from '../../../../models/exchange';
 import { MarketIndex } from '../../../../models/market-index';
 
@@ -66,6 +65,9 @@ export class Dashboard implements OnInit {
   private readonly ipoService = inject(IpoService);
   private readonly listingService = inject(ListingService);
   private readonly walletService = inject(WalletService);
+  private readonly dataSync = inject(DataSyncService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly stats = signal<DashboardStats | null>(null);
 
@@ -127,6 +129,12 @@ export class Dashboard implements OnInit {
 
   ngOnInit(): void {
     this.loadDashboardData();
+
+    this.dataSync.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE'].includes(event.type)) {
+        this.loadDashboardData();
+      }
+    });
   }
 
   onExchangeChange(val: string | null): void {
@@ -182,7 +190,7 @@ export class Dashboard implements OnInit {
     }).subscribe({
       next: ({ users, companies, exchanges, pendingIpos, pendingListings, pendingWallets }) => {
         this.exchanges.set(exchanges);
-        if (exchanges.length > 0) {
+        if (exchanges.length > 0 && !this.selectedExchangeId()) {
           this.selectedExchangeId.set(exchanges[0].id);
         }
 
@@ -209,16 +217,22 @@ export class Dashboard implements OnInit {
             entityName: i.symbol,
             submittedAt: i.createdAt
           })),
-          ...pendingWallets.map(w => ({
-            id: w.id,
-            type: 'Wallet' as const,
-            entityName: `User ID: ${w.userId}`,
-            submittedAt: w.createdAt || now
-          }))
+          ...pendingWallets.map(w => {
+            const matchedUser = users.find(u => u.id === w.userId);
+            const displayName = matchedUser ? matchedUser.fullName : `User ID: ${w.userId}`;
+            return {
+              id: w.id,
+              type: 'Wallet' as const,
+              entityName: `${displayName} (Wallet Upgrade)`,
+              submittedAt: w.createdAt || now
+            };
+          })
         ];
 
         actions.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
         this.pendingActions.set(actions.slice(0, 5));
+
+        this.cdr.markForCheck();
       }
     });
   }
@@ -232,6 +246,7 @@ export class Dashboard implements OnInit {
         } else {
           this.selectedIndexId.set(null);
         }
+        this.cdr.markForCheck();
       }
     });
   }

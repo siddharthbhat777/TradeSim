@@ -11,6 +11,8 @@ import com.siddharth.tradesim_backend.exchange.ExchangeException;
 import com.siddharth.tradesim_backend.forex.service.ForexService;
 import com.siddharth.tradesim_backend.forex.service.FxFeeService;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderSide;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.enums.OrderType;
@@ -81,6 +83,7 @@ public class OrderService {
     private final ForexService forexService;
     private final FxFeeService fxFeeService;
     private final FillRepository fillRepository;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
     public List<OrderHistoryResponse> fetchUserOrders(UUID userId) {
@@ -438,7 +441,15 @@ public class OrderService {
         }
 
         if (order.getTimeInForce() == TimeInForce.IOC) {
+            int unfilledQuantity = order.getRemainingQuantity();
             orderLifecycleService.cancelOrder(order);
+            notificationService.notifyUser(
+                    order.getUserId(),
+                    "Your IOC " + order.getSide() + " order for " + stock.getSymbol() + " could not be completely filled. " + unfilledQuantity + " unfilled share(s) were cancelled.",
+                    order.getId().toString(),
+                    NotificationType.ORDER_CANCELLED,
+                    "/app/order"
+            );
             return;
         }
 
