@@ -30,7 +30,7 @@ export class LandingPage {
   constructor() {
     effect(() => {
       this.showAuth.set(this.authService.showAuthDialog().show);
-    }, { allowSignalWrites: true });
+    });
   }
 
   @HostListener('window:resize')
