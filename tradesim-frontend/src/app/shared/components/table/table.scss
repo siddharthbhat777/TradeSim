@@ -1,0 +1,147 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.table-container {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+
+  &--flush {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  min-width: 600px;
+}
+
+.app-table__th {
+  padding: 16px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  white-space: nowrap;
+
+  &--expand {
+    width: 48px;
+    padding-right: 0;
+  }
+}
+
+.app-table__row {
+  transition: background-color 0.2s ease;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--surface-secondary) 50%, transparent);
+  }
+
+  &--expandable,
+  &--clickable {
+    cursor: pointer;
+  }
+
+  &--expanded {
+    background-color: color-mix(in srgb, var(--surface-secondary) 30%, transparent);
+  }
+}
+
+.app-table__td {
+  padding: 16px;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+
+  &--expand {
+    padding-right: 0;
+    text-align: center;
+  }
+}
+
+.expand-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+
+  &.is-expanded {
+    transform: rotate(90deg);
+  }
+}
+
+.app-table__expanded-row {
+  background-color: color-mix(in srgb, var(--surface-secondary) 20%, transparent);
+}
+
+.app-table__expanded-td {
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-table__expanded-content {
+  padding: 16px 16px 16px 64px;
+  animation: slideDown 0.2s ease-out forwards;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.table-pagination {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.table-loader-overlay {
+  padding: 40px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+tbody.is-loading {
+  opacity: 0.6;
+  pointer-events: none;
+}

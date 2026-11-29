@@ -1,6 +1,11 @@
 package com.siddharth.tradesim_backend.order.orderbook;
 
+import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
+import com.siddharth.tradesim_backend.exchange.model.Exchange;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderSide;
+import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.enums.OrderType;
 import com.siddharth.tradesim_backend.order.enums.TimeInForce;
 import com.siddharth.tradesim_backend.order.model.Fill;
@@ -9,6 +14,8 @@ import com.siddharth.tradesim_backend.order.repository.FillRepository;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.portfolio.model.dto.TradeExecution;
 import com.siddharth.tradesim_backend.portfolio.service.PortfolioService;
+import com.siddharth.tradesim_backend.stock.StockRepository;
+import com.siddharth.tradesim_backend.stock.model.Stock;
 import com.siddharth.tradesim_backend.stock.service.MarketStateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,14 +38,26 @@ public class OrderMatchingEngine {
     private final FillRepository fillRepository;
     private final PortfolioService portfolioService;
     private final MarketStateService marketStateService;
+    private final StockRepository stockRepository;
+    private final ExchangeRepository exchangeRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public MatchResult match(Order order) {
+        return matchInternal(order, false);
+    }
+
+    @Transactional
+    public MatchResult matchForLiquidation(Order order) {
+        return matchInternal(order, true);
+    }
+
+    private MatchResult matchInternal(Order order, boolean suppressSellNotification) {
         return orderBookManager.withLock(order.getStockId(), orderBook -> {
             if (order.getOrderType() == OrderType.MARKET && order.getBookPrice() == null) {
                 MatchResult result = switch (order.getSide()) {
-                    case BUY -> matchBuy(order, orderBook);
-                    case SELL -> matchSell(order, orderBook);
+                    case BUY -> matchBuy(order, orderBook, suppressSellNotification);
+                    case SELL -> matchSell(order, orderBook, suppressSellNotification);
                 };
 
                 orderRepository.save(order);
@@ -89,7 +109,7 @@ public class OrderMatchingEngine {
                 executedSomething = true;
                 lastExecutionPrice = executionPrice;
 
-                executeTrade(buyOrder, sellOrder, executedQuantity, executionPrice);
+                executeTrade(buyOrder, sellOrder, executedQuantity, executionPrice, suppressSellNotification);
                 orderBookManager.syncOrderState(orderBook, buyOrder);
                 orderBookManager.syncOrderState(orderBook, sellOrder);
             }
@@ -100,7 +120,7 @@ public class OrderMatchingEngine {
         });
     }
 
-    private MatchResult matchBuy(Order order, OrderBook orderBook) {
+    private MatchResult matchBuy(Order order, OrderBook orderBook, boolean suppressSellNotification) {
         boolean priceBandHit = false;
         boolean executedSomething = false;
         BigDecimal lastExecutionPrice = null;
@@ -134,7 +154,7 @@ public class OrderMatchingEngine {
             executedSomething = true;
             lastExecutionPrice = executionPrice;
 
-            executeTrade(order, sellOrder, executedQuantity, executionPrice);
+            executeTrade(order, sellOrder, executedQuantity, executionPrice, suppressSellNotification);
             orderBookManager.syncOrderState(orderBook, order);
             orderBookManager.syncOrderState(orderBook, sellOrder);
         }
@@ -143,7 +163,7 @@ public class OrderMatchingEngine {
         return new MatchResult(priceBandHit, executedSomething, lastExecutionPrice);
     }
 
-    private MatchResult matchSell(Order order, OrderBook orderBook) {
+    private MatchResult matchSell(Order order, OrderBook orderBook, boolean suppressSellNotification) {
         boolean priceBandHit = false;
         boolean executedSomething = false;
         BigDecimal lastExecutionPrice = null;
@@ -177,7 +197,7 @@ public class OrderMatchingEngine {
             executedSomething = true;
             lastExecutionPrice = executionPrice;
 
-            executeTrade(buyOrder, order, executedQuantity, executionPrice);
+            executeTrade(buyOrder, order, executedQuantity, executionPrice, suppressSellNotification);
             orderBookManager.syncOrderState(orderBook, buyOrder);
             orderBookManager.syncOrderState(orderBook, order);
         }
@@ -190,7 +210,8 @@ public class OrderMatchingEngine {
             Order buyOrder,
             Order sellOrder,
             int executedQuantity,
-            BigDecimal executionPrice
+            BigDecimal executionPrice,
+            boolean suppressSellNotification
     ) {
         if (buyOrder.getSide() != OrderSide.BUY || sellOrder.getSide() != OrderSide.SELL) {
             throw new IllegalStateException("Invalid trade sides");
@@ -220,7 +241,9 @@ public class OrderMatchingEngine {
                 sellOrder.getOrderType(),
                 buyOrder.getReservationPrice(),
                 buyOrder.getReservationPrice() != null,
-                sellOrder.getOrderType() == OrderType.LIMIT || sellOrder.getTimeInForce() == TimeInForce.DAY
+                sellOrder.getOrderType() == OrderType.LIMIT || sellOrder.getTimeInForce() == TimeInForce.DAY || sellOrder.getTimeInForce() == TimeInForce.GTC,
+                buyOrder.getFundingCurrency(),
+                sellOrder.getFundingCurrency()
         );
 
         portfolioService.settleTrade(execution);
@@ -228,6 +251,41 @@ public class OrderMatchingEngine {
         fillRepository.save(fillOrder);
         orderRepository.save(buyOrder);
         orderRepository.save(sellOrder);
+
+        boolean notifyBuyer = buyOrder.getStatus() == OrderStatus.FILLED;
+        boolean notifySeller = !suppressSellNotification && sellOrder.getStatus() == OrderStatus.FILLED;
+
+        if (notifyBuyer || notifySeller) {
+            Stock stock = stockRepository.findById(buyOrder.getStockId()).orElse(null);
+            String symbol = stock != null ? stock.getSymbol() : "stock";
+            String currency = stock != null
+                    ? exchangeRepository.findById(stock.getExchangeId()).map(Exchange::getCurrency).orElse("")
+                    : "";
+            String formattedPrice = executionPrice.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                    + (currency.isEmpty() ? "" : " " + currency);
+
+            if (notifyBuyer) {
+                String priceSuffix = executedQuantity == buyOrder.getQuantity() ? " at " + formattedPrice : "";
+                notificationService.notifyUser(
+                        buyOrder.getUserId(),
+                        "Your BUY order for " + buyOrder.getQuantity() + " share(s) of " + symbol + " has been completely filled" + priceSuffix + ".",
+                        buyOrder.getId().toString(),
+                        NotificationType.ORDER_FILLED,
+                        "/app/order"
+                );
+            }
+
+            if (notifySeller) {
+                String priceSuffix = executedQuantity == sellOrder.getQuantity() ? " at " + formattedPrice : "";
+                notificationService.notifyUser(
+                        sellOrder.getUserId(),
+                        "Your SELL order for " + sellOrder.getQuantity() + " share(s) of " + symbol + " has been completely filled" + priceSuffix + ".",
+                        sellOrder.getId().toString(),
+                        NotificationType.ORDER_FILLED,
+                        "/app/order"
+                );
+            }
+        }
     }
 
     private boolean cannotExecute(UUID stockId, BigDecimal executionPrice) {

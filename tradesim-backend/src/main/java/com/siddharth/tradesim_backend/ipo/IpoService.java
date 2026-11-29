@@ -1,6 +1,6 @@
 package com.siddharth.tradesim_backend.ipo;
 
-import com.siddharth.tradesim_backend.auth.AuthRepository;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
 import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.model.User;
@@ -9,7 +9,12 @@ import com.siddharth.tradesim_backend.company.enums.CompanyStatus;
 import com.siddharth.tradesim_backend.company.model.Company;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepository;
 import com.siddharth.tradesim_backend.company.service.CompanyRepresentativeAssignmentService;
+import com.siddharth.tradesim_backend.exchange.ExchangeException;
+import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.ExchangeService;
+import com.siddharth.tradesim_backend.exchange.model.Exchange;
+import com.siddharth.tradesim_backend.forex.service.ForexService;
+import com.siddharth.tradesim_backend.forex.service.FxFeeService;
 import com.siddharth.tradesim_backend.ipo.enums.IpoOfferStatus;
 import com.siddharth.tradesim_backend.ipo.enums.IpoSubscriptionStatus;
 import com.siddharth.tradesim_backend.ipo.model.IpoOffer;
@@ -20,6 +25,8 @@ import com.siddharth.tradesim_backend.ipo.model.dto.IpoSubscriptionResponse;
 import com.siddharth.tradesim_backend.ipo.repository.IpoOfferRepository;
 import com.siddharth.tradesim_backend.ipo.repository.IpoSubscriptionRepository;
 import com.siddharth.tradesim_backend.ledger.LedgerService;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.position.PositionRepository;
 import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.stock.StockRepository;
@@ -30,6 +37,9 @@ import com.siddharth.tradesim_backend.stock.service.StockService;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
 import com.siddharth.tradesim_backend.trading_account.model.TradingAccount;
 import com.siddharth.tradesim_backend.user.UserException;
+import com.siddharth.tradesim_backend.wallet.model.Wallet;
+import com.siddharth.tradesim_backend.wallet.model.WalletBucket;
+import com.siddharth.tradesim_backend.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,9 +59,14 @@ public class IpoService {
     private final CompanyRepresentativeAssignmentService companyRepresentativeAssignmentService;
     private final ExchangeService exchangeService;
     private final TradingAccountService tradingAccountService;
+    private final WalletService walletService;
     private final PositionRepository positionRepository;
     private final StockService stockService;
     private final LedgerService ledgerService;
+    private final ExchangeRepository exchangeRepository;
+    private final ForexService forexService;
+    private final FxFeeService fxFeeService;
+    private final NotificationService notificationService;
 
     @Transactional
     public IpoOfferResponse submitIpoOffer(UUID companyId, UUID stockId, UUID actingUserId, CreateIpoOfferRequest request) {
@@ -82,12 +97,36 @@ public class IpoService {
                 .build();
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.publishAdminSync("IPO_UPDATE");
+
         return toOfferResponse(saved);
     }
 
     @Transactional(readOnly = true)
     public List<IpoOfferResponse> fetchPendingIpoOffers() {
-        return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.PENDING_APPROVAL).stream().map(this::toOfferResponse).toList();
+        return ipoOfferRepository.findByStatusOrderByCreatedAtDesc(IpoOfferStatus.PENDING_APPROVAL)
+                .stream()
+                .map(this::toOfferResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<IpoOfferResponse> fetchReadyForAllotmentIpoOffers() {
+        Instant now = Instant.now();
+        return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.SUBSCRIPTION_OPEN)
+                .stream()
+                .filter(offer -> !now.isBefore(offer.getSubscriptionEndAt()))
+                .map(this::toOfferResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<IpoOfferResponse> fetchCompanyIpoOffers(UUID companyId) {
+        return ipoOfferRepository.findByCompanyIdOrderByCreatedAtDesc(companyId)
+                .stream()
+                .map(this::toOfferResponse)
+                .toList();
     }
 
     @Transactional
@@ -100,7 +139,7 @@ public class IpoService {
         }
 
         validateOfferWindow(ipoOffer.getSubscriptionStartAt(), ipoOffer.getSubscriptionEndAt());
-        validateStockForIpo(ipoOffer.getCompanyId(), ipoOffer.getStockId());
+        Stock stock = validateStockForIpo(ipoOffer.getCompanyId(), ipoOffer.getStockId());
 
         ipoOffer.setStatus(IpoOfferStatus.SUBSCRIPTION_OPEN);
         ipoOffer.setReviewedByUserId(adminUserId);
@@ -108,12 +147,22 @@ public class IpoService {
         ipoOffer.setRejectionReason(null);
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.notifyUser(
+                ipoOffer.getSubmittedByUserId(),
+                "Your IPO offer for " + stock.getSymbol() + " has been approved.",
+                ipoOffer.getId().toString(),
+                NotificationType.IPO_REQUEST,
+                "/app/representative/" + ipoOffer.getCompanyId() + "/ipo?tab=OVERVIEW"
+        );
+
         return toOfferResponse(saved);
     }
 
     @Transactional
     public IpoOfferResponse rejectIpoOffer(UUID ipoOfferId, String rejectionReason, UUID adminUserId) {
         IpoOffer ipoOffer = findPendingIpoOffer(ipoOfferId);
+        Stock stock = stockRepository.findById(ipoOffer.getStockId()).orElseThrow(() -> StockException.notFound("Stock not found"));
 
         ipoOffer.setStatus(IpoOfferStatus.REJECTED);
         ipoOffer.setReviewedByUserId(adminUserId);
@@ -121,6 +170,15 @@ public class IpoService {
         ipoOffer.setRejectionReason(rejectionReason);
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.notifyUser(
+                ipoOffer.getSubmittedByUserId(),
+                "Your IPO offer for " + stock.getSymbol() + " has been rejected.",
+                ipoOffer.getId().toString(),
+                NotificationType.IPO_REQUEST,
+                "/app/representative/" + ipoOffer.getCompanyId() + "/ipo?tab=HISTORY"
+        );
+
         return toOfferResponse(saved);
     }
 
@@ -131,6 +189,17 @@ public class IpoService {
         return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.SUBSCRIPTION_OPEN)
                 .stream()
                 .filter(offer -> !now.isBefore(offer.getSubscriptionStartAt()) && now.isBefore(offer.getSubscriptionEndAt()))
+                .map(this::toOfferResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<IpoOfferResponse> fetchUpcomingIpoOffers() {
+        Instant now = Instant.now();
+
+        return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.SUBSCRIPTION_OPEN)
+                .stream()
+                .filter(offer -> now.isBefore(offer.getSubscriptionStartAt()))
                 .map(this::toOfferResponse)
                 .toList();
     }
@@ -147,17 +216,41 @@ public class IpoService {
             throw IpoException.conflict("You have already subscribed to this IPO offer");
         }
 
-        TradingAccount tradingAccount = tradingAccountService.getTradingAccountByUserIdForUpdate(userId);
-        BigDecimal subscriptionAmount = calculateSubscriptionAmount(ipoOffer);
+        Stock stock = stockRepository.findById(ipoOffer.getStockId()).orElseThrow(() -> StockException.notFound("Stock not found"));
+        Exchange exchange = exchangeRepository.findById(stock.getExchangeId()).orElseThrow(() -> ExchangeException.notFound("Exchange not found"));
+        String stockCurrency = exchange.getCurrency();
 
-        tradingAccount.lockFunds(subscriptionAmount);
-        tradingAccountService.saveTradingAccount(tradingAccount);
-        ledgerService.recordIpoSubscriptionLock(tradingAccount, subscriptionAmount, ipoOffer.getStockId(), ipoOffer.getId());
+        TradingAccount tradingAccount = tradingAccountService.getTradingAccountByUserIdForUpdate(userId);
+        String userCurrency = tradingAccount.getBaseCurrency();
+
+        Wallet wallet = walletService.getWalletByUserId(userId);
+        WalletBucket bucket = walletService.getBucketForUpdate(wallet.getId(), userCurrency);
+
+        BigDecimal subscriptionAmountInStockCurrency = calculateSubscriptionAmount(ipoOffer);
+        BigDecimal subscriptionAmountInUserCurrency = forexService.convert(subscriptionAmountInStockCurrency, stockCurrency, userCurrency);
+
+        BigDecimal fxFee = fxFeeService.calculateConversionFee(userCurrency, stockCurrency, subscriptionAmountInUserCurrency);
+        BigDecimal totalLock = subscriptionAmountInUserCurrency.add(fxFee);
+
+        if ("IN".equalsIgnoreCase(user.getCountryCode())) {
+            if (user.getBankBalance().compareTo(totalLock) < 0) {
+                throw IpoException.conflict("Insufficient funds in bank balance for UPI mandate");
+            }
+            user.setBankBalance(user.getBankBalance().subtract(totalLock));
+            authRepository.save(user);
+        } else {
+            if (bucket.getAvailableBalance().compareTo(totalLock) < 0) {
+                throw IpoException.conflict("Insufficient available balance. Required: " + totalLock + " " + userCurrency);
+            }
+            bucket.setLockedBalance(bucket.getLockedBalance().add(totalLock));
+        }
+
+        ledgerService.recordIpoSubscriptionLock(bucket, tradingAccount, totalLock, ipoOffer.getStockId(), ipoOffer.getId());
 
         IpoSubscription ipoSubscription = IpoSubscription.builder()
                 .ipoOfferId(ipoOfferId)
                 .userId(userId)
-                .lockedAmount(subscriptionAmount)
+                .lockedAmount(totalLock)
                 .allottedShares(0)
                 .status(IpoSubscriptionStatus.SUBMITTED)
                 .build();
@@ -187,8 +280,13 @@ public class IpoService {
     }
 
     @Transactional(readOnly = true)
-    public List<IpoSubscriptionResponse> fetchSubscriptionsForOffer(UUID ipoOfferId) {
+    public List<IpoSubscriptionResponse> fetchSubscriptionsForOffer(UUID ipoOfferId, UUID actingUserId) {
         IpoOffer ipoOffer = ipoOfferRepository.findById(ipoOfferId).orElseThrow(() -> IpoException.notFound("IPO offer not found"));
+        User actingUser = authRepository.findById(actingUserId).orElseThrow(() -> UserException.notFound("User not found"));
+
+        if (actingUser.getRole() != Role.ADMIN) {
+            companyRepresentativeAssignmentService.assertActiveRepresentativeAssignment(ipoOffer.getCompanyId(), actingUserId);
+        }
 
         return ipoSubscriptionRepository.findByIpoOfferIdOrderByCreatedAtAsc(ipoOfferId)
                 .stream()
@@ -214,10 +312,12 @@ public class IpoService {
         }
 
         Stock stock = validateStockForIpo(ipoOffer.getCompanyId(), ipoOffer.getStockId());
+        Exchange exchange = exchangeRepository.findById(stock.getExchangeId()).orElseThrow(() -> ExchangeException.notFound("Exchange not found"));
+        String stockCurrency = exchange.getCurrency();
 
         List<IpoSubscription> subscriptions = ipoSubscriptionRepository.findByIpoOfferIdOrderByCreatedAtAsc(ipoOfferId);
         if (subscriptions.size() < ipoOffer.getMaxAllottees()) {
-            throw IpoException.conflict("Not enough subscriptions to finalize this IPO offer");
+            throw IpoException.conflict("Not enough subscriptions to finalize this IPO offer. Current Subscriptions: " + subscriptions.size() + ", Required: " + ipoOffer.getMaxAllottees());
         }
 
         List<IpoSubscription> shuffledSubscriptions = new ArrayList<>(subscriptions);
@@ -226,19 +326,43 @@ public class IpoService {
         List<IpoSubscription> winningSubscriptions = shuffledSubscriptions.subList(0, ipoOffer.getMaxAllottees());
         List<IpoSubscription> losingSubscriptions = shuffledSubscriptions.subList(ipoOffer.getMaxAllottees(), shuffledSubscriptions.size());
 
-        BigDecimal subscriptionAmount = calculateSubscriptionAmount(ipoOffer);
         Map<UUID, TradingAccount> lockedAccounts = lockTradingAccounts(shuffledSubscriptions.stream().map(IpoSubscription::getUserId).toList());
 
         for (IpoSubscription winningSubscription : winningSubscriptions) {
-            TradingAccount tradingAccount = lockedAccounts.get(winningSubscription.getUserId());
-            tradingAccount.debitLockedFunds(subscriptionAmount);
-            tradingAccountService.saveTradingAccount(tradingAccount);
-            ledgerService.recordIpoAllotmentDebit(tradingAccount, subscriptionAmount, stock.getId(), ipoOffer.getId());
+            User user = authRepository.findById(winningSubscription.getUserId()).orElseThrow(() -> UserException.notFound("User not found"));
+            Wallet wallet = walletService.getWalletByUserId(user.getId());
+            TradingAccount tradingAccount = lockedAccounts.get(user.getId());
+            String userCurrency = tradingAccount.getBaseCurrency();
+            WalletBucket bucket = walletService.getBucketForUpdate(wallet.getId(), userCurrency);
+
+            BigDecimal subscriptionAmountInStockCurrency = calculateSubscriptionAmount(ipoOffer);
+            BigDecimal finalSubInUserCurr = forexService.convert(subscriptionAmountInStockCurrency, stockCurrency, userCurrency);
+            BigDecimal finalFxFee = fxFeeService.calculateConversionFee(userCurrency, stockCurrency, finalSubInUserCurr);
+
+            if ("IN".equalsIgnoreCase(user.getCountryCode())) {
+                user.setBankBalance(user.getBankBalance().add(winningSubscription.getLockedAmount()));
+                user.setBankBalance(user.getBankBalance().subtract(finalSubInUserCurr));
+                if (finalFxFee.compareTo(BigDecimal.ZERO) > 0) {
+                    user.setBankBalance(user.getBankBalance().subtract(finalFxFee));
+                }
+                authRepository.save(user);
+            } else {
+                bucket.setLockedBalance(bucket.getLockedBalance().subtract(winningSubscription.getLockedAmount()));
+                bucket.setBalance(bucket.getBalance().subtract(finalSubInUserCurr));
+                if (finalFxFee.compareTo(BigDecimal.ZERO) > 0) {
+                    bucket.setBalance(bucket.getBalance().subtract(finalFxFee));
+                }
+            }
+
+            ledgerService.recordIpoAllotmentDebit(bucket, tradingAccount, finalSubInUserCurr, stock.getId(), ipoOffer.getId());
+            if (finalFxFee.compareTo(BigDecimal.ZERO) > 0) {
+                ledgerService.recordFxConversionFee(bucket, tradingAccount, finalFxFee, stock.getId(), null, ipoOffer.getId(), userCurrency, stockCurrency);
+            }
 
             allocateIpoPosition(
                     winningSubscription.getUserId(),
                     stock,
-                    ipoOffer.getIssuePrice(),
+                    finalSubInUserCurr,
                     ipoOffer.getSharesPerAllottee()
             );
 
@@ -247,10 +371,19 @@ public class IpoService {
         }
 
         for (IpoSubscription losingSubscription : losingSubscriptions) {
-            TradingAccount tradingAccount = lockedAccounts.get(losingSubscription.getUserId());
-            tradingAccount.unlockFunds(losingSubscription.getLockedAmount());
-            tradingAccountService.saveTradingAccount(tradingAccount);
-            ledgerService.recordIpoSubscriptionUnlock(tradingAccount, losingSubscription.getLockedAmount(), stock.getId(), ipoOffer.getId());
+            User user = authRepository.findById(losingSubscription.getUserId()).orElseThrow(() -> UserException.notFound("User not found"));
+            Wallet wallet = walletService.getWalletByUserId(user.getId());
+            TradingAccount tradingAccount = lockedAccounts.get(user.getId());
+            WalletBucket bucket = walletService.getBucketForUpdate(wallet.getId(), tradingAccount.getBaseCurrency());
+
+            if ("IN".equalsIgnoreCase(user.getCountryCode())) {
+                user.setBankBalance(user.getBankBalance().add(losingSubscription.getLockedAmount()));
+                authRepository.save(user);
+            } else {
+                bucket.setLockedBalance(bucket.getLockedBalance().subtract(losingSubscription.getLockedAmount()));
+            }
+
+            ledgerService.recordIpoSubscriptionUnlock(bucket, tradingAccount, losingSubscription.getLockedAmount(), stock.getId(), ipoOffer.getId());
 
             losingSubscription.setAllottedShares(0);
             losingSubscription.setStatus(IpoSubscriptionStatus.NOT_ALLOTTED);
@@ -266,6 +399,35 @@ public class IpoService {
         ipoOffer.setFinalizedAt(Instant.now());
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
+
+        notificationService.notifyUser(
+                ipoOffer.getSubmittedByUserId(),
+                "Your IPO offer for " + stock.getSymbol() + " has been finalized.",
+                ipoOffer.getId().toString(),
+                NotificationType.IPO_REQUEST,
+                "/app/representative/" + ipoOffer.getCompanyId() + "/ipo?tab=HISTORY"
+        );
+
+        for (IpoSubscription winningSubscription : winningSubscriptions) {
+            notificationService.notifyUser(
+                    winningSubscription.getUserId(),
+                    "Congratulations! You were allotted " + ipoOffer.getSharesPerAllottee() + " shares in the " + stock.getSymbol() + " IPO.",
+                    winningSubscription.getId().toString(),
+                    NotificationType.IPO_ALLOTMENT,
+                    "/app/ipo?tab=APPLIED"
+            );
+        }
+
+        for (IpoSubscription losingSubscription : losingSubscriptions) {
+            notificationService.notifyUser(
+                    losingSubscription.getUserId(),
+                    "You were not allotted shares in the " + stock.getSymbol() + " IPO. Your locked funds have been released.",
+                    losingSubscription.getId().toString(),
+                    NotificationType.IPO_ALLOTMENT,
+                    "/app/ipo?tab=APPLIED"
+            );
+        }
+
         return toOfferResponse(saved);
     }
 
@@ -311,10 +473,6 @@ public class IpoService {
 
         exchangeService.assertExchangeActive(stock.getExchangeId());
 
-        if (stock.getTotalIssuedShares() != null || stock.getTradableFloatShares() != null) {
-            throw IpoException.conflict("Initial share allocation has already been applied to this stock");
-        }
-
         return stock;
     }
 
@@ -342,19 +500,19 @@ public class IpoService {
         Collections.shuffle(subscriptions, new Random(seed));
     }
 
-    private void allocateIpoPosition(UUID userId, Stock stock, BigDecimal issuePrice, int shareQuantity) {
+    private void allocateIpoPosition(UUID userId, Stock stock, BigDecimal exactBlockCost, int shareQuantity) {
         Position position = positionRepository.findByUserIdAndStockId(userId, stock.getId())
                 .orElse(Position.builder()
                         .userId(userId)
                         .stockId(stock.getId())
                         .quantity(0)
                         .lockedQuantity(0)
-                        .averageBuyPrice(issuePrice)
+                        .averageBuyPrice(BigDecimal.ZERO)
+                        .totalInvested(BigDecimal.ZERO)
                         .realizedPnl(BigDecimal.ZERO)
                         .build());
 
-        position.updateAverageBuyPrice(issuePrice, shareQuantity);
-        position.increaseQuantity(shareQuantity);
+        position.addInvestment(exactBlockCost, shareQuantity);
         positionRepository.save(position);
     }
 
@@ -369,10 +527,16 @@ public class IpoService {
     }
 
     private IpoOfferResponse toOfferResponse(IpoOffer ipoOffer) {
+        Company company = companyRepository.findById(ipoOffer.getCompanyId()).orElseThrow(() -> CompanyException.notFound("Company not found"));
+        Stock stock = stockRepository.findById(ipoOffer.getStockId()).orElseThrow(() -> StockException.notFound("Stock not found"));
+        Exchange exchange = exchangeRepository.findById(stock.getExchangeId()).orElseThrow(() -> ExchangeException.notFound("Exchange not found"));
+
         return new IpoOfferResponse(
                 ipoOffer.getId(),
                 ipoOffer.getCompanyId(),
+                company.getName(),
                 ipoOffer.getStockId(),
+                stock.getSymbol(),
                 ipoOffer.getSubmittedByUserId(),
                 ipoOffer.getIssuePrice(),
                 ipoOffer.getSharesPerAllottee(),
@@ -386,21 +550,41 @@ public class IpoService {
                 ipoOffer.getFinalizedByUserId(),
                 ipoOffer.getFinalizedAt(),
                 ipoOffer.getRejectionReason(),
+                exchange.getName(),
+                exchange.getCurrency(),
                 ipoOffer.getCreatedAt(),
                 ipoOffer.getUpdatedAt()
         );
     }
 
     private IpoSubscriptionResponse toSubscriptionResponse(IpoSubscription ipoSubscription, IpoOffer ipoOffer) {
+        Stock stock = stockRepository.findById(ipoOffer.getStockId()).orElseThrow(() -> StockException.notFound("Stock not found"));
+        Exchange exchange = exchangeRepository.findById(stock.getExchangeId()).orElseThrow(() -> ExchangeException.notFound("Exchange not found"));
+
+        String userName = "Unknown";
+        String userEmail = "Unknown";
+
+        Optional<User> userOpt = authRepository.findById(ipoSubscription.getUserId());
+        if (userOpt.isPresent()) {
+            userName = userOpt.get().getUsername();
+            userEmail = userOpt.get().getEmail();
+        }
+
         return new IpoSubscriptionResponse(
                 ipoSubscription.getId(),
                 ipoSubscription.getIpoOfferId(),
                 ipoOffer.getStockId(),
+                stock.getSymbol(),
                 ipoSubscription.getUserId(),
+                userName,
+                userEmail,
                 ipoOffer.getIssuePrice(),
+                ipoOffer.getSharesPerAllottee(),
                 ipoSubscription.getLockedAmount(),
                 ipoSubscription.getAllottedShares(),
                 ipoSubscription.getStatus(),
+                ipoOffer.getSubscriptionEndAt(),
+                exchange.getCurrency(),
                 ipoSubscription.getCreatedAt(),
                 ipoSubscription.getUpdatedAt()
         );

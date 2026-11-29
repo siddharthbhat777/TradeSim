@@ -1,28 +1,42 @@
 package com.siddharth.tradesim_backend.user;
 
-import com.siddharth.tradesim_backend.auth.AuthRepository;
+import com.siddharth.tradesim_backend.auth.AuthException;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
 import com.siddharth.tradesim_backend.auth.enums.Role;
+import com.siddharth.tradesim_backend.auth.enums.ThemePreference;
 import com.siddharth.tradesim_backend.auth.model.User;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.auth.service.OtpService;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
+import com.siddharth.tradesim_backend.notification.NotificationService;
+import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
+import com.siddharth.tradesim_backend.user.dto.BankBalanceRequest;
+import com.siddharth.tradesim_backend.user.dto.BankBalanceResponse;
+import com.siddharth.tradesim_backend.user.dto.ChangePasswordRequest;
+import com.siddharth.tradesim_backend.user.dto.EditProfileRequest;
+import com.siddharth.tradesim_backend.user.dto.UserProfileResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,8 +55,163 @@ class UserServiceTest {
     @Mock
     private CompanyRepresentativeAssignmentRepository companyRepresentativeAssignmentRepository;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private OtpService otpService;
+
+    @Mock
+    private NotificationService notificationService;
+
     @InjectMocks
     private UserService userService;
+
+    @Test
+    void shouldFetchUserProfileSuccessfully() {
+        UUID userId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .fullName("Siddharth Bhat")
+                .username("sid")
+                .email("sid@test.com")
+                .linkedBankName("HDFC Bank")
+                .role(Role.USER)
+                .accountStatus(AccountStatus.ACTIVE)
+                .themePreference(ThemePreference.SYSTEM)
+                .countryCode("IN")
+                .bankBalance(BigDecimal.valueOf(1000000))
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        UserProfileResponse response = userService.fetchUserProfile(userId);
+
+        assertEquals(userId, response.id());
+        assertEquals("Siddharth Bhat", response.fullName());
+        assertEquals("HDFC Bank", response.linkedBankName());
+        assertEquals(ThemePreference.SYSTEM, response.themePreference());
+        assertEquals("IN", response.countryCode());
+    }
+
+    @Test
+    void shouldEditProfileSuccessfully() {
+        UUID userId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .fullName("Old Name")
+                .username("sid")
+                .email("sid@test.com")
+                .linkedBankName("Old Bank")
+                .role(Role.USER)
+                .accountStatus(AccountStatus.ACTIVE)
+                .themePreference(ThemePreference.SYSTEM)
+                .countryCode("IN")
+                .bankBalance(BigDecimal.valueOf(1000000))
+                .build();
+
+        EditProfileRequest request = new EditProfileRequest("New Name", "New Bank");
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        UserProfileResponse response = userService.editProfile(userId, request);
+
+        assertEquals("New Name", response.fullName());
+        assertEquals("New Bank", response.linkedBankName());
+        verify(authRepository).save(user);
+    }
+
+    @Test
+    void shouldFetchBankBalanceSuccessfully() {
+        UUID userId = UUID.randomUUID();
+        BankBalanceRequest request = new BankBalanceRequest("password123");
+
+        User user = User.builder()
+                .id(userId)
+                .password("encoded")
+                .bankBalance(BigDecimal.valueOf(50000))
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "encoded")).thenReturn(true);
+
+        BankBalanceResponse response = userService.fetchBankBalance(userId, request);
+
+        assertEquals(BigDecimal.valueOf(50000), response.bankBalance());
+    }
+
+    @Test
+    void shouldThrowWhenInvalidPasswordForBankBalance() {
+        UUID userId = UUID.randomUUID();
+        BankBalanceRequest request = new BankBalanceRequest("wrongpass");
+
+        User user = User.builder()
+                .id(userId)
+                .password("encoded")
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrongpass", "encoded")).thenReturn(false);
+
+        assertThrows(AuthException.class, () -> userService.fetchBankBalance(userId, request));
+    }
+
+    @Test
+    void shouldChangePasswordSuccessfully() {
+        UUID userId = UUID.randomUUID();
+        ChangePasswordRequest request = new ChangePasswordRequest("oldpass", "NewPass@123");
+
+        User user = User.builder()
+                .id(userId)
+                .password("encoded")
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("oldpass", "encoded")).thenReturn(true);
+        when(passwordEncoder.matches("NewPass@123", "encoded")).thenReturn(false);
+        when(passwordEncoder.encode("NewPass@123")).thenReturn("newEncoded");
+
+        userService.changePassword(userId, request);
+
+        assertEquals("newEncoded", user.getPassword());
+        verify(authRepository).save(user);
+    }
+
+    @Test
+    void shouldThrowWhenInvalidCurrentPasswordForChangePassword() {
+        UUID userId = UUID.randomUUID();
+        ChangePasswordRequest request = new ChangePasswordRequest("wrongpass", "NewPass@123");
+
+        User user = User.builder()
+                .id(userId)
+                .password("encoded")
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrongpass", "encoded")).thenReturn(false);
+
+        assertThrows(AuthException.class, () -> userService.changePassword(userId, request));
+    }
+
+    @Test
+    void shouldThrowWhenNewPasswordIsSameAsCurrentPassword() {
+        UUID userId = UUID.randomUUID();
+        ChangePasswordRequest request = new ChangePasswordRequest("oldpass", "oldpass");
+
+        User user = User.builder()
+                .id(userId)
+                .password("encoded")
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("oldpass", "encoded")).thenReturn(true);
+
+        UserException exception = assertThrows(UserException.class, () -> userService.changePassword(userId, request));
+        assertEquals("New password cannot be the same as the current password", exception.getMessage());
+    }
 
     @Test
     void shouldThrowExceptionWhenUserNotFound() {
@@ -100,6 +269,7 @@ class UserServiceTest {
 
         when(authRepository.findById(userId)).thenReturn(Optional.of(user));
         when(orderRepository.findByUserIdAndStatusIn(eq(userId), eq(List.of(OrderStatus.OPEN, OrderStatus.PARTIALLY_FILLED)))).thenReturn(List.of(openOrder, partialOrder));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         userService.changeStatus(userId, AccountStatus.BANNED);
 
@@ -119,6 +289,7 @@ class UserServiceTest {
                 .build();
 
         when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         userService.changeStatus(userId, AccountStatus.SUSPENDED);
 
@@ -127,7 +298,7 @@ class UserServiceTest {
     }
 
     @Test
-    void shouldChangeRoleFromUserToCompanyRepresentative() {
+    void shouldChangeRoleFromUserToCompanyRepresentativeAndNotifyUser() {
         UUID userId = UUID.randomUUID();
 
         User user = User.builder()
@@ -139,11 +310,67 @@ class UserServiceTest {
                 .build();
 
         when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         userService.changeRole(userId, Role.COMPANY_REPRESENTATIVE);
 
         assertEquals(Role.COMPANY_REPRESENTATIVE, user.getRole());
         verify(authRepository).save(user);
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("You have been promoted to Company Representative. Your workspace permissions have been updated."),
+                eq(userId.toString()),
+                eq(NotificationType.ROLE_CHANGE),
+                eq("/app/portfolio")
+        );
+    }
+
+    @Test
+    void shouldDemoteCompanyRepresentativeToUserAndNotifyUser() {
+        UUID userId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .username("rep1")
+                .email("rep1@example.com")
+                .role(Role.COMPANY_REPRESENTATIVE)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(companyRepresentativeAssignmentRepository.existsByUserIdAndStatus(userId, CompanyRepresentativeAssignmentStatus.ACTIVE)).thenReturn(false);
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        userService.changeRole(userId, Role.USER);
+
+        assertEquals(Role.USER, user.getRole());
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq("Your account role has been changed to User. Your workspace permissions have been updated."),
+                eq(userId.toString()),
+                eq(NotificationType.ROLE_CHANGE),
+                eq("/app/portfolio")
+        );
+    }
+
+    @Test
+    void shouldNotNotifyWhenRoleIsUnchanged() {
+        UUID userId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .username("normal1")
+                .email("normal1@example.com")
+                .role(Role.USER)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        userService.changeRole(userId, Role.USER);
+
+        verify(notificationService, never()).notifyUser(any(), any(), any(), any(), any());
     }
 
     @Test

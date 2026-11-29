@@ -1,0 +1,171 @@
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin } from 'rxjs';
+import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
+import { ListingApprovals } from './listing-approvals/listing-approvals';
+import { IpoApprovals } from './ipo-approvals/ipo-approvals';
+import { WalletApprovals } from './wallet-approvals/wallet-approvals';
+import { ListingService } from '../../../../services/listing/listing-service';
+import { IpoService } from '../../../../services/ipo/ipo-service';
+import { WalletService } from '../../../../services/wallet/wallet-service';
+import { UserService } from '../../../../services/user/user-service';
+import { DataSyncService } from '../../../../services/data-sync/data-sync-service';
+import { ListingRequestResponse } from '../../../../models/listing';
+import { IpoOfferResponse } from '../../../../models/ipo';
+import { Wallet } from '../../../../models/wallet';
+import { UserListResponse } from '../../../../models/user';
+
+export type ApprovalTab = 'Listing' | 'IPO' | 'Wallet';
+
+@Component({
+  selector: 'app-approvals',
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    SegmentedControl,
+    ListingApprovals,
+    IpoApprovals,
+    WalletApprovals
+  ],
+  templateUrl: './approvals.html',
+  styleUrl: './approvals.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush
+})
+export class Approvals implements OnInit {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly listingService = inject(ListingService);
+  private readonly ipoService = inject(IpoService);
+  private readonly walletService = inject(WalletService);
+  private readonly userService = inject(UserService);
+  private readonly dataSyncService = inject(DataSyncService);
+
+  readonly isMobile = signal(false);
+
+  readonly listings = signal<ListingRequestResponse[]>([]);
+  readonly iposPending = signal<IpoOfferResponse[]>([]);
+  readonly iposReady = signal<IpoOfferResponse[]>([]);
+  readonly wallets = signal<Wallet[]>([]);
+  readonly users = signal<UserListResponse[]>([]);
+  readonly isLoading = signal(true);
+
+  readonly tabControl = new FormControl<ApprovalTab>('Listing', { nonNullable: true });
+
+  readonly tabOptions = computed<SegmentOption<ApprovalTab>[]>(() => {
+    const lCount = this.listings().length;
+    const iCount = this.iposPending().length + this.iposReady().length;
+    const wCount = this.wallets().length;
+
+    if (this.isMobile()) {
+      return [
+        { label: 'Listing', value: 'Listing', badgeCount: lCount },
+        { label: 'IPO', value: 'IPO', badgeCount: iCount },
+        { label: 'Wallet', value: 'Wallet', badgeCount: wCount }
+      ];
+    }
+    return [
+      { label: 'Listing Requests', value: 'Listing', badgeCount: lCount },
+      { label: 'IPO Offers', value: 'IPO', badgeCount: iCount },
+      { label: 'Wallet Upgrades', value: 'Wallet', badgeCount: wCount }
+    ];
+  });
+
+  constructor() {
+    if (isPlatformBrowser(this.platformId)) {
+      const mql = window.matchMedia('(max-width: 768px)');
+      this.isMobile.set(mql.matches);
+      mql.addEventListener('change', (e) => this.isMobile.set(e.matches));
+    }
+  }
+
+  ngOnInit(): void {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      if (params['type']) {
+        const type = params['type'] as ApprovalTab;
+        if (['Listing', 'IPO', 'Wallet'].includes(type)) {
+          this.tabControl.setValue(type);
+        }
+      }
+    });
+
+    this.tabControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(tab => {
+      if (tab === 'IPO') {
+        this.refreshReadyIpos();
+      }
+    });
+
+    this.loadData(true);
+
+    this.dataSyncService.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE'].includes(event.type)) {
+        this.loadData(false);
+      }
+    });
+  }
+
+  refreshReadyIpos(): void {
+    this.ipoService.getReadyIpos().subscribe(readyIpos => {
+      readyIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.iposReady.set(readyIpos);
+    });
+  }
+
+  private loadData(showLoader: boolean): void {
+    if (showLoader) {
+      this.isLoading.set(true);
+    }
+    forkJoin({
+      listings: this.listingService.getPendingExchangeRequests(),
+      pendingIpos: this.ipoService.getPendingIpos(),
+      readyIpos: this.ipoService.getReadyIpos(),
+      wallets: this.walletService.getPendingMultiCurrencyRequests(),
+      users: this.userService.getAllUsers()
+    }).subscribe({
+      next: ({ listings, pendingIpos, readyIpos, wallets, users }) => {
+        listings.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        pendingIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        readyIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        wallets.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+        this.listings.set(listings);
+        this.iposPending.set(pendingIpos);
+        this.iposReady.set(readyIpos);
+        this.wallets.set(wallets);
+        this.users.set(users);
+        this.isLoading.set(false);
+
+        const typeParam = this.route.snapshot.queryParamMap.get('type') as ApprovalTab;
+        if (showLoader && typeParam && ['Listing', 'IPO', 'Wallet'].includes(typeParam)) {
+          setTimeout(() => {
+            this.tabControl.setValue(typeParam);
+          }, 0);
+        }
+      },
+      error: () => {
+        this.isLoading.set(false);
+      }
+    });
+  }
+
+  onListingProcessed(id: string): void {
+    this.listings.update(arr => arr.filter(i => i.id !== id));
+  }
+
+  onIpoProcessed(id: string): void {
+    this.iposPending.update(arr => arr.filter(i => i.id !== id));
+  }
+
+  onIpoFinalized(id: string): void {
+    this.iposReady.update(arr => arr.filter(i => i.id !== id));
+  }
+
+  onWalletProcessed(id: string): void {
+    this.wallets.update(arr => arr.filter(i => i.id !== id));
+  }
+}

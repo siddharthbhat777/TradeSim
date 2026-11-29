@@ -76,7 +76,9 @@ class IpoControllerTest {
         IpoOfferResponse response = new IpoOfferResponse(
                 ipoOfferId,
                 companyId,
+                "Apple Inc",
                 stockId,
+                "AAPL",
                 primaryContactUserId,
                 BigDecimal.valueOf(125.50),
                 100,
@@ -90,6 +92,8 @@ class IpoControllerTest {
                 null,
                 null,
                 null,
+                "NYSE",
+                "USD",
                 Instant.now(),
                 Instant.now()
         );
@@ -103,6 +107,35 @@ class IpoControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
                 .andExpect(jsonPath("$.totalSharesOffered").value(500));
+    }
+
+    @Test
+    void companyRepresentativeShouldFetchCompanyIpoOffers() throws Exception {
+        UUID companyId = UUID.randomUUID();
+        UUID crId = UUID.randomUUID();
+
+        User cr = User.builder()
+                .id(crId)
+                .username("manager")
+                .password("password")
+                .role(Role.COMPANY_REPRESENTATIVE)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+        UserPrincipal principal = new UserPrincipal(cr);
+
+        IpoOfferResponse response = new IpoOfferResponse(
+                UUID.randomUUID(), companyId, "Apple Inc", UUID.randomUUID(), "AAPL", UUID.randomUUID(),
+                BigDecimal.valueOf(125.50), 100, 5, 500, Instant.now().minusSeconds(60), Instant.now().plusSeconds(600),
+                IpoOfferStatus.PENDING_APPROVAL, null, null, null, null, null, "NYSE", "USD", Instant.now(), Instant.now()
+        );
+
+        when(ipoService.fetchCompanyIpoOffers(eq(companyId))).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/ipo-offers/company/{companyId}", companyId)
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$[0].totalSharesOffered").value(500));
     }
 
     @Test
@@ -121,7 +154,9 @@ class IpoControllerTest {
         IpoOfferResponse response = new IpoOfferResponse(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                "Apple Inc",
                 UUID.randomUUID(),
+                "AAPL",
                 UUID.randomUUID(),
                 BigDecimal.valueOf(125.50),
                 100,
@@ -135,6 +170,8 @@ class IpoControllerTest {
                 null,
                 null,
                 null,
+                "NYSE",
+                "USD",
                 Instant.now(),
                 Instant.now()
         );
@@ -146,6 +183,52 @@ class IpoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].status").value("PENDING_APPROVAL"))
                 .andExpect(jsonPath("$[0].totalSharesOffered").value(500));
+    }
+
+    @Test
+    void adminShouldFetchReadyIpoOffers() throws Exception {
+        UUID adminId = UUID.randomUUID();
+
+        User admin = User.builder()
+                .id(adminId)
+                .username("admin")
+                .password("password")
+                .role(Role.ADMIN)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+        UserPrincipal principal = new UserPrincipal(admin);
+
+        IpoOfferResponse response = new IpoOfferResponse(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Apple Inc",
+                UUID.randomUUID(),
+                "AAPL",
+                UUID.randomUUID(),
+                BigDecimal.valueOf(125.50),
+                100,
+                5,
+                500,
+                Instant.now().minusSeconds(600),
+                Instant.now().minusSeconds(60),
+                IpoOfferStatus.SUBSCRIPTION_OPEN,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "NYSE",
+                "USD",
+                Instant.now(),
+                Instant.now()
+        );
+
+        when(ipoService.fetchReadyForAllotmentIpoOffers()).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/ipo-offers/ready")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("SUBSCRIPTION_OPEN"));
     }
 
     @Test
@@ -165,7 +248,9 @@ class IpoControllerTest {
         IpoOfferResponse response = new IpoOfferResponse(
                 ipoOfferId,
                 UUID.randomUUID(),
+                "Apple Inc",
                 UUID.randomUUID(),
+                "AAPL",
                 UUID.randomUUID(),
                 BigDecimal.valueOf(125.50),
                 100,
@@ -179,6 +264,8 @@ class IpoControllerTest {
                 null,
                 null,
                 null,
+                "NYSE",
+                "USD",
                 Instant.now(),
                 Instant.now()
         );
@@ -208,16 +295,9 @@ class IpoControllerTest {
         UserPrincipal principal = new UserPrincipal(user);
 
         IpoSubscriptionResponse response = new IpoSubscriptionResponse(
-                UUID.randomUUID(),
-                ipoOfferId,
-                stockId,
-                userId,
-                BigDecimal.valueOf(125.50),
-                BigDecimal.valueOf(12550),
-                0,
-                IpoSubscriptionStatus.SUBMITTED,
-                Instant.now(),
-                Instant.now()
+                UUID.randomUUID(), ipoOfferId, stockId, "AAPL", userId, "ipo_user", "user@example.com",
+                BigDecimal.valueOf(125.50), 100, BigDecimal.valueOf(12550), 0,
+                IpoSubscriptionStatus.SUBMITTED, Instant.now().plusSeconds(600), "USD", Instant.now(), Instant.now()
         );
 
         when(ipoService.subscribeToIpo(eq(ipoOfferId), eq(userId))).thenReturn(response);
@@ -246,7 +326,9 @@ class IpoControllerTest {
         IpoOfferResponse response = new IpoOfferResponse(
                 ipoOfferId,
                 UUID.randomUUID(),
+                "Apple Inc",
                 UUID.randomUUID(),
+                "AAPL",
                 UUID.randomUUID(),
                 BigDecimal.valueOf(125.50),
                 100,
@@ -260,6 +342,8 @@ class IpoControllerTest {
                 adminId,
                 Instant.now(),
                 null,
+                "NYSE",
+                "USD",
                 Instant.now(),
                 Instant.now()
         );
@@ -322,7 +406,9 @@ class IpoControllerTest {
         IpoOfferResponse response = new IpoOfferResponse(
                 ipoOfferId,
                 UUID.randomUUID(),
+                "Apple Inc",
                 UUID.randomUUID(),
+                "AAPL",
                 UUID.randomUUID(),
                 BigDecimal.valueOf(125.50),
                 100,
@@ -336,6 +422,8 @@ class IpoControllerTest {
                 null,
                 null,
                 "IPO disclosures are incomplete",
+                "NYSE",
+                "USD",
                 Instant.now(),
                 Instant.now()
         );
@@ -349,5 +437,80 @@ class IpoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"))
                 .andExpect(jsonPath("$.rejectionReason").value("IPO disclosures are incomplete"));
+    }
+
+    @Test
+    void adminShouldFetchSubscriptionsForOffer() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        UUID ipoOfferId = UUID.randomUUID();
+
+        User admin = User.builder()
+                .id(adminId)
+                .username("admin")
+                .password("password")
+                .role(Role.ADMIN)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+        UserPrincipal principal = new UserPrincipal(admin);
+
+        IpoSubscriptionResponse response = new IpoSubscriptionResponse(
+                UUID.randomUUID(), ipoOfferId, UUID.randomUUID(), "AAPL", UUID.randomUUID(), "ipo_user", "user@example.com",
+                BigDecimal.valueOf(125.50), 100, BigDecimal.valueOf(12550), 0,
+                IpoSubscriptionStatus.SUBMITTED, Instant.now().plusSeconds(600), "USD", Instant.now(), Instant.now()
+        );
+
+        when(ipoService.fetchSubscriptionsForOffer(eq(ipoOfferId), eq(adminId))).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/ipo-offers/{ipoOfferId}/subscriptions", ipoOfferId)
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].lockedAmount").value(12550));
+    }
+
+    @Test
+    void companyRepresentativeShouldFetchSubscriptionsForOwnOffer() throws Exception {
+        UUID crId = UUID.randomUUID();
+        UUID ipoOfferId = UUID.randomUUID();
+
+        User cr = User.builder()
+                .id(crId)
+                .username("manager")
+                .password("password")
+                .role(Role.COMPANY_REPRESENTATIVE)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+        UserPrincipal principal = new UserPrincipal(cr);
+
+        IpoSubscriptionResponse response = new IpoSubscriptionResponse(
+                UUID.randomUUID(), ipoOfferId, UUID.randomUUID(), "AAPL", UUID.randomUUID(), "ipo_user", "user@example.com",
+                BigDecimal.valueOf(125.50), 100, BigDecimal.valueOf(12550), 0,
+                IpoSubscriptionStatus.SUBMITTED, Instant.now().plusSeconds(600), "USD", Instant.now(), Instant.now()
+        );
+
+        when(ipoService.fetchSubscriptionsForOffer(eq(ipoOfferId), eq(crId))).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/ipo-offers/{ipoOfferId}/subscriptions", ipoOfferId)
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].lockedAmount").value(12550));
+    }
+
+    @Test
+    void userShouldNotFetchSubscriptionsForOffer() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID ipoOfferId = UUID.randomUUID();
+
+        User user = User.builder()
+                .id(userId)
+                .username("normal_user")
+                .password("password")
+                .role(Role.USER)
+                .accountStatus(AccountStatus.ACTIVE)
+                .build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        mockMvc.perform(get("/ipo-offers/{ipoOfferId}/subscriptions", ipoOfferId)
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isForbidden());
     }
 }

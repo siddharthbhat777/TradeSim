@@ -8,6 +8,10 @@ public class AuthException extends BusinessException {
         super(status, errorCode, message);
     }
 
+    public static AuthException notFound(String message) {
+        return new AuthException(HttpStatus.NOT_FOUND, "AUTH_NOT_FOUND", message);
+    }
+
     public static AuthException unauthorized(String message) {
         return new AuthException(HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", message);
     }
@@ -22,5 +26,17 @@ public class AuthException extends BusinessException {
 
     public static AuthException forbidden(String message) {
         return new AuthException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN", message);
+    }
+
+    public static AuthException accountSuspended(String message) {
+        return new AuthException(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_SUSPENDED", message);
+    }
+
+    public static AuthException accountBanned(String message) {
+        return new AuthException(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_BANNED", message);
+    }
+
+    public static AuthException accountDeactivated(String message) {
+        return new AuthException(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_DEACTIVATED", message);
     }
 }
