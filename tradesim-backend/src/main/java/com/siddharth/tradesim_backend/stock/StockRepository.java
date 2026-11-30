@@ -14,5 +14,6 @@ public interface StockRepository extends JpaRepository<Stock, UUID> {
     boolean existsBySymbol(String symbol);
     Optional<Stock> findBySymbolIgnoreCase(String symbol);
     List<Stock> findByExchangeId(UUID exchangeId);
+    List<Stock> findByCompanyId(UUID companyId);
     List<Stock> findByStatus(StockStatus status);
 }
