@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Card } from '../../../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../../../shared/components/table/table';
@@ -20,7 +20,8 @@ import { IpoOfferResponse } from '../../../../../models/ipo';
 @Component({
   selector: 'app-ipo-approvals',
   imports: [
-    CommonModule,
+    DatePipe,
+    DecimalPipe,
     FormsModule,
     ReactiveFormsModule,
     Card,
@@ -54,13 +55,15 @@ export class IpoApprovals {
   private readonly dialog = inject(DialogService);
   private readonly ipoService = inject(IpoService);
 
-  readonly isProcessing = signal(false);
+  private hasResolvedInitialTab = false;
 
+  readonly isProcessing = signal(false);
   readonly activeTab = signal<'PENDING' | 'READY'>('PENDING');
-  readonly tabOptions: SegmentOption<'PENDING' | 'READY'>[] = [
-    { label: 'Pending Review', value: 'PENDING' },
-    { label: 'Ready for Allotment', value: 'READY' }
-  ];
+
+  readonly tabOptions = computed<SegmentOption<'PENDING' | 'READY'>[]>(() => [
+    { label: 'Pending Review', value: 'PENDING', badgeCount: this.pendingData().length },
+    { label: 'Ready for Allotment', value: 'READY', badgeCount: this.readyData().length }
+  ]);
 
   readonly pendingColumns = signal<TableColumn<IpoOfferResponse>[]>([
     { key: 'symbol', header: 'Symbol' },
@@ -88,7 +91,27 @@ export class IpoApprovals {
     reason: ['', [Validators.required, Validators.maxLength(500)]]
   });
 
+  constructor() {
+    effect(() => {
+      const loading = this.isLoading();
+      const pendingCount = this.pendingData().length;
+      const readyCount = this.readyData().length;
+
+      if (loading || this.hasResolvedInitialTab) {
+        return;
+      }
+
+      untracked(() => {
+        this.hasResolvedInitialTab = true;
+        if (pendingCount === 0 && readyCount > 0) {
+          this.activeTab.set('READY');
+        }
+      });
+    });
+  }
+
   onTabChange(tab: 'PENDING' | 'READY'): void {
+    this.hasResolvedInitialTab = true;
     this.activeTab.set(tab);
     if (tab === 'READY') {
       this.readyTabSelected.emit();
