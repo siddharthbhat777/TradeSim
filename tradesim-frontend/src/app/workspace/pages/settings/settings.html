@@ -72,7 +72,7 @@
 
     <app-card>
         <div class="security-header">
-            <h2 class="section-title">Appearance & Theme</h2>
+            <h2 class="section-title">Appearance &amp; Theme</h2>
             @if (isUpdatingTheme()) {
             <app-inline-loader size="small" variant="muted"></app-inline-loader>
             }
@@ -87,6 +87,10 @@
             </app-segmented-control>
         </div>
     </app-card>
+
+    @if (isAdmin()) {
+    <app-simulation-controls></app-simulation-controls>
+    }
 
     @if (!isAdmin()) {
     <app-card>

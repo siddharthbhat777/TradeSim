@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
@@ -23,7 +23,6 @@ export type ApprovalTab = 'Listing' | 'IPO' | 'Wallet';
 @Component({
   selector: 'app-approvals',
   imports: [
-    CommonModule,
     ReactiveFormsModule,
     SegmentedControl,
     ListingApprovals,
@@ -35,7 +34,6 @@ export type ApprovalTab = 'Listing' | 'IPO' | 'Wallet';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Approvals implements OnInit {
-  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
@@ -80,7 +78,9 @@ export class Approvals implements OnInit {
     if (isPlatformBrowser(this.platformId)) {
       const mql = window.matchMedia('(max-width: 768px)');
       this.isMobile.set(mql.matches);
-      mql.addEventListener('change', (e) => this.isMobile.set(e.matches));
+      const listener = (e: MediaQueryListEvent) => this.isMobile.set(e.matches);
+      mql.addEventListener('change', listener);
+      this.destroyRef.onDestroy(() => mql.removeEventListener('change', listener));
     }
   }
 
@@ -103,7 +103,7 @@ export class Approvals implements OnInit {
     this.loadData(true);
 
     this.dataSyncService.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
-      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE'].includes(event.type)) {
+      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE', 'VISIBILITY_UPDATE'].includes(event.type as string)) {
         this.loadData(false);
       }
     });

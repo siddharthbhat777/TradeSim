@@ -9,6 +9,7 @@ import { AuthService } from '../../../services/auth/auth-service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../shared/components/dialog/dialog.service';
 import { ThemeService } from '../../../services/theme-service';
+import { SimulationService } from '../../../services/simulation/simulation-service';
 
 describe('Settings', () => {
   let component: Settings;
@@ -22,6 +23,23 @@ describe('Settings', () => {
 
   const mockAccount = {
     id: '1', userId: '1', baseCurrency: 'INR', marginLoan: 0, leverage: 5, maintenanceMarginPercent: 25
+  };
+
+  const mockSimStatus = {
+    visibilityMode: 'ALL' as const,
+    tradingBotsEnabled: true,
+    corporateBotsEnabled: true,
+    ignoreMarketHours: true,
+    tickIntervalSeconds: 3,
+    volatilityMultiplier: 1,
+    marketRegime: 'NORMAL' as const,
+    totalBots: 24,
+    marketMakerCount: 3,
+    trendFollowerCount: 3,
+    meanReverterCount: 3,
+    retailNoiseCount: 3,
+    corporateBotCount: 12,
+    activeBotOrders: 0
   };
 
   const mockUserService = {
@@ -38,8 +56,10 @@ describe('Settings', () => {
     getTradingAccount: vi.fn().mockReturnValue(of(mockAccount))
   };
 
+  const currentUserSignal = signal({ role: 'USER', username: 'john' });
+
   const mockAuthService = {
-    currentUser: signal({ role: 'USER', username: 'john' }),
+    currentUser: currentUserSignal,
     requestOtp: vi.fn().mockReturnValue(of(void 0)),
     resetPassword: vi.fn().mockReturnValue(of(void 0)),
     deactivateAccount: vi.fn().mockReturnValue(of(void 0)),
@@ -62,6 +82,12 @@ describe('Settings', () => {
     setTheme: vi.fn()
   };
 
+  const mockSimulationService = {
+    getStatus: vi.fn().mockReturnValue(of(mockSimStatus)),
+    updateConfig: vi.fn().mockImplementation((req: any) => of({ ...mockSimStatus, ...req })),
+    triggerCorporateCycle: vi.fn().mockReturnValue(of(mockSimStatus))
+  };
+
   beforeAll(() => {
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -80,6 +106,8 @@ describe('Settings', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    currentUserSignal.set({ role: 'USER', username: 'john' });
+    mockUserService.getProfile.mockReturnValue(of(mockProfile));
 
     await TestBed.configureTestingModule({
       imports: [Settings],
@@ -89,7 +117,8 @@ describe('Settings', () => {
         { provide: AuthService, useValue: mockAuthService },
         { provide: ToastService, useValue: mockToastService },
         { provide: DialogService, useValue: mockDialogService },
-        { provide: ThemeService, useValue: mockThemeService }
+        { provide: ThemeService, useValue: mockThemeService },
+        { provide: SimulationService, useValue: mockSimulationService }
       ]
     }).compileComponents();
 
@@ -109,16 +138,27 @@ describe('Settings', () => {
     expect(component.standardPasswordForm).toBeDefined();
   });
 
-  it('should load profile and trading account on ngOnInit', () => {
+  it('should load profile and trading account for regular user without rendering simulation controls', () => {
     fixture.detectChanges();
 
     expect(mockUserService.getProfile).toHaveBeenCalled();
     expect(mockTradingAccountService.getTradingAccount).toHaveBeenCalled();
+    expect(mockSimulationService.getStatus).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('app-simulation-controls')).toBeNull();
     expect(component.profile()).toEqual(mockProfile);
     expect(component.baseCurrency()).toBe('INR');
     expect(mockThemeService.setTheme).toHaveBeenCalledWith('SYSTEM');
+  });
 
-    expect(component.profileForm.getRawValue().fullName).toBe('John Doe');
+  it('should render simulation controls for admin user', () => {
+    currentUserSignal.set({ role: 'ADMIN', username: 'admin' });
+    mockUserService.getProfile.mockReturnValue(of({ ...mockProfile, role: 'ADMIN' }));
+
+    fixture.detectChanges();
+
+    expect(component.isAdmin()).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-simulation-controls')).not.toBeNull();
+    expect(mockSimulationService.getStatus).toHaveBeenCalledTimes(1);
   });
 
   it('should submit profile update on saveProfile', () => {

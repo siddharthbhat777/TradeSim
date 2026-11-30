@@ -171,7 +171,7 @@ export class Dashboard implements OnInit {
     this.loadDashboardData();
 
     this.dataSync.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
-      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE'].includes(event.type)) {
+      if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE', 'VISIBILITY_UPDATE'].includes(event.type as string)) {
         this.loadDashboardData();
       }
     });

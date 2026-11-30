@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { SlicePipe } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -27,7 +27,7 @@ export interface UserDropdownOption extends DropdownOption<string> {
 @Component({
   selector: 'app-company-details',
   imports: [
-    CommonModule,
+    SlicePipe,
     ReactiveFormsModule,
     FormsModule,
     Card,
@@ -56,7 +56,7 @@ export class CompanyDetails implements OnInit {
   readonly company = signal<CompanyResponse | null>(null);
   readonly representatives = signal<CompanyRepresentativeAssignmentResponse[]>([]);
   readonly users = signal<UserListResponse[]>([]);
-  readonly userMap = signal<Map<string, UserListResponse>>(new Map());
+  readonly userMap = computed(() => new Map(this.users().map((u): [string, UserListResponse] => [u.id, u])));
 
   readonly isLoading = signal(true);
   readonly isChangingStatus = signal(false);
@@ -138,9 +138,6 @@ export class CompanyDetails implements OnInit {
       users: this.userService.getAllUsers()
     }).subscribe({
       next: ({ company, reps, users }) => {
-        const map = new Map<string, UserListResponse>();
-        users.forEach(u => map.set(u.id, u));
-        this.userMap.set(map);
         this.users.set(users);
         this.company.set(company);
         this.representatives.set(reps);
@@ -165,6 +162,10 @@ export class CompanyDetails implements OnInit {
   }
 
   goToUser(row: CompanyRepresentativeAssignmentResponse): void {
+    if (!this.userMap().has(row.userId)) {
+      this.toast.info('This user is hidden by the current visibility mode.');
+      return;
+    }
     this.router.navigate(['/app/admin/users'], { queryParams: { id: row.userId } });
   }
 

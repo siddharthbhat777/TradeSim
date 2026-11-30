@@ -7,7 +7,6 @@ import {
   inject,
   signal
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import {
   AbstractControl,
   ReactiveFormsModule,
@@ -37,6 +36,7 @@ import { ResetPasswordRequest, SendOtpRequest, UserProfile } from '../../../mode
 import { OtpPurpose, Role } from '../../../constants/auth';
 import { SegmentedControl, SegmentOption } from '../../../shared/components/segmented-control/segmented-control';
 import { InlineLoader } from '../../../shared/components/loaders/inline-loader/inline-loader';
+import { SimulationControls } from './simulation-controls/simulation-controls';
 
 const PASSWORD_PATTERN = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*]).{8,}$/;
 
@@ -48,9 +48,7 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
 
 @Component({
   selector: 'app-settings',
-  standalone: true,
   imports: [
-    CommonModule,
     ReactiveFormsModule,
     FormsModule,
     Card,
@@ -60,7 +58,8 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
     Modal,
     FormatCurrencyPipe,
     SegmentedControl,
-    InlineLoader
+    InlineLoader,
+    SimulationControls
   ],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
@@ -73,7 +72,6 @@ export class Settings implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
-  private readonly auth = inject(AuthService);
   private readonly themeService = inject(ThemeService);
 
   readonly profile = signal<UserProfile | null>(null);
@@ -409,7 +407,7 @@ export class Settings implements OnInit, OnDestroy {
     const otpRequest: SendOtpRequest = {
       email,
       purpose: OtpPurpose.FORGOT_PASSWORD
-    }
+    };
 
     this.authService.requestOtp(otpRequest).subscribe({
       next: () => {
@@ -438,7 +436,7 @@ export class Settings implements OnInit, OnDestroy {
       email: this.profile()!.email,
       otp,
       newPassword
-    }
+    };
 
     this.authService.resetPassword(resetPasswordRequest).subscribe({
       next: () => {
@@ -487,7 +485,7 @@ export class Settings implements OnInit, OnDestroy {
     this.authService.deactivateAccount(this.deactivateForm.controls.password.value).subscribe({
       next: () => {
         this.closeDeactivateModal();
-        this.auth.clearSession();
+        this.authService.clearSession();
       },
       error: (error) => {
         this.isDeactivating.set(false);

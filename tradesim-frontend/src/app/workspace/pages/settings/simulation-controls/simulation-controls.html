@@ -1,0 +1,177 @@
+@if (isLoading()) {
+<app-card [isLoading]="true">
+    <div style="height: 360px;"></div>
+</app-card>
+} @else if (status(); as sim) {
+<div class="simulation-controls">
+    <app-card>
+        <div class="section-header">
+            <div>
+                <h2 class="section-title m-0">Platform Visibility</h2>
+                <p class="text-muted text-sm m-0 mt-1">
+                    Control which entities are visible across TradeSim directories, approvals, and markets for all
+                    roles.
+                </p>
+            </div>
+            @if (isUpdating()) {
+            <app-inline-loader size="small" variant="muted"></app-inline-loader>
+            }
+        </div>
+
+        <app-segmented-control [options]="visibilityOptions" [ngModel]="selectedVisibilityMode()"
+            (ngModelChange)="updateVisibilityMode($event)" [fullWidth]="true" required>
+        </app-segmented-control>
+    </app-card>
+
+    <app-card>
+        <div class="section-header">
+            <div>
+                <h2 class="section-title m-0">Autonomous Simulation Engines</h2>
+                <p class="text-muted text-sm m-0 mt-1">
+                    Control background trading liquidity, corporate automation, and execution speed live.
+                </p>
+            </div>
+            @if (isUpdating()) {
+            <app-inline-loader size="small" variant="muted"></app-inline-loader>
+            }
+        </div>
+
+        <div class="toggle-list">
+            <div class="toggle-row">
+                <div class="toggle-copy">
+                    <span class="toggle-title">Trading Bots Engine</span>
+                    <span class="toggle-desc">Market makers, trend followers, mean reverters, and retail order
+                        flow.</span>
+                </div>
+                <app-toggle [ngModel]="sim.tradingBotsEnabled" (ngModelChange)="toggleTradingBots($event)"
+                    [disabled]="isUpdating()" variant="success">
+                </app-toggle>
+            </div>
+
+            <div class="toggle-row">
+                <div class="toggle-copy">
+                    <span class="toggle-title">Corporate Bots Engine</span>
+                    <span class="toggle-desc">Automated listing drafts, internal board reviews, IPO launches, and
+                        subscriptions.</span>
+                </div>
+                <app-toggle [ngModel]="sim.corporateBotsEnabled" (ngModelChange)="toggleCorporateBots($event)"
+                    [disabled]="isUpdating()" variant="success">
+                </app-toggle>
+            </div>
+
+            <div class="toggle-row">
+                <div class="toggle-copy">
+                    <span class="toggle-title">24/7 Demo Mode (Ignore Market Hours)</span>
+                    <span class="toggle-desc">Allow autonomous agents to trade continuously outside live NSE/NASDAQ
+                        market hours.</span>
+                </div>
+                <app-toggle [ngModel]="sim.ignoreMarketHours" (ngModelChange)="toggleIgnoreMarketHours($event)"
+                    [disabled]="isUpdating()" variant="primary">
+                </app-toggle>
+            </div>
+        </div>
+
+        <div class="tuning-section">
+            <div class="tuning-group">
+                <span class="group-label">Simulation Tick Speed</span>
+                <app-segmented-control [options]="tickSpeedOptions" [ngModel]="selectedTickInterval()"
+                    (ngModelChange)="updateTickInterval($event)" [fullWidth]="true" required size="small">
+                </app-segmented-control>
+            </div>
+
+            <div class="tuning-group">
+                <span class="group-label">Volatility Multiplier</span>
+                <app-segmented-control [options]="volatilityOptions" [ngModel]="selectedVolatility()"
+                    (ngModelChange)="updateVolatility($event)" [fullWidth]="true" required size="small">
+                </app-segmented-control>
+            </div>
+        </div>
+
+        <div class="manual-action-row">
+            <div class="toggle-copy">
+                <span class="toggle-title">Instant Corporate Cycle</span>
+                <span class="toggle-desc">Run one listing, review, IPO, and subscription pass immediately.</span>
+            </div>
+            <app-button variant="outline" size="small" [isLoading]="isTriggeringCycle()" [disabled]="isUpdating()"
+                (buttonClick)="triggerCorporateCycle()">
+                Run Cycle Now
+            </app-button>
+        </div>
+    </app-card>
+
+    <app-card>
+        <div class="section-header">
+            <div>
+                <h2 class="section-title m-0">Market Regime Scenarios</h2>
+                <p class="text-muted text-sm m-0 mt-1">
+                    Shift macro order flow bias across all autonomous agents in real time.
+                </p>
+            </div>
+            <app-badge
+                [color]="currentRegime() === 'BULL_RUN' ? 'success' : (currentRegime() === 'FLASH_CRASH' ? 'danger' : (currentRegime() === 'HIGH_VOLATILITY' ? 'warning' : 'primary'))">
+                Active: {{ currentRegime() }}
+            </app-badge>
+        </div>
+
+        <div class="regime-section">
+            <div class="regime-grid">
+                @for (card of regimeCards; track card.value) {
+                <button type="button" class="regime-card" [class.regime-card--active]="currentRegime() === card.value"
+                    [disabled]="isUpdating()" (click)="selectRegime(card.value)">
+                    <div class="regime-card__top">
+                        <span class="regime-card__title">{{ card.title }}</span>
+                        <app-badge [color]="card.badgeColor">{{ card.tag }}</app-badge>
+                    </div>
+                    <p class="regime-card__subtitle m-0">{{ card.subtitle }}</p>
+                </button>
+                }
+            </div>
+        </div>
+    </app-card>
+
+    <app-card>
+        <div class="section-header">
+            <div>
+                <h2 class="section-title m-0">Autonomous Agent Fleet</h2>
+                <p class="text-muted text-sm m-0 mt-1">
+                    Live count of active simulated participants and resting order-book depth.
+                </p>
+            </div>
+            <app-button variant="outline" size="small" [disabled]="isUpdating()" (buttonClick)="refreshTelemetry()">
+                Refresh Telemetry
+            </app-button>
+        </div>
+
+        <div class="fleet-grid">
+            <div class="fleet-stat">
+                <span class="fleet-stat__label">Total Agents</span>
+                <span class="fleet-stat__value">{{ sim.totalBots | number }}</span>
+            </div>
+            <div class="fleet-stat">
+                <span class="fleet-stat__label">Market Makers</span>
+                <span class="fleet-stat__value">{{ sim.marketMakerCount | number }}</span>
+            </div>
+            <div class="fleet-stat">
+                <span class="fleet-stat__label">Trend Followers</span>
+                <span class="fleet-stat__value">{{ sim.trendFollowerCount | number }}</span>
+            </div>
+            <div class="fleet-stat">
+                <span class="fleet-stat__label">Mean Reverters</span>
+                <span class="fleet-stat__value">{{ sim.meanReverterCount | number }}</span>
+            </div>
+            <div class="fleet-stat">
+                <span class="fleet-stat__label">Retail Traders</span>
+                <span class="fleet-stat__value">{{ sim.retailNoiseCount | number }}</span>
+            </div>
+            <div class="fleet-stat">
+                <span class="fleet-stat__label">Corporate Officers</span>
+                <span class="fleet-stat__value">{{ sim.corporateBotCount | number }}</span>
+            </div>
+            <div class="fleet-stat fleet-stat--highlight">
+                <span class="fleet-stat__label">Active Resting Orders</span>
+                <span class="fleet-stat__value">{{ sim.activeBotOrders | number }}</span>
+            </div>
+        </div>
+    </app-card>
+</div>
+}
