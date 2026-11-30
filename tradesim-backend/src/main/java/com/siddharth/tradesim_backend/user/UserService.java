@@ -38,8 +38,14 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<UserListResponse> fetchAllUsers() {
+        return fetchAllUsers(false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserListResponse> fetchAllUsers(boolean includeBots) {
         return authRepository.findAll().stream()
                 .filter(user -> user.getRole() != Role.ADMIN)
+                .filter(user -> includeBots || !user.isBot())
                 .map(user -> new UserListResponse(
                         user.getId(),
                         user.getFullName(),

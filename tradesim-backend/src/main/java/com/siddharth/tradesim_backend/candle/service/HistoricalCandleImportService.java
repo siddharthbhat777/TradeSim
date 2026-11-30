@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Slf4j
@@ -44,6 +46,7 @@ public class HistoricalCandleImportService {
     @Value("${tradesim.candles.import-on-startup:true}")
     private boolean importOnStartup;
 
+    @Order(20)
     @EventListener(ApplicationReadyEvent.class)
     public void importAllAvailableHistoricalCandles() {
         if (!importOnStartup) {
@@ -76,6 +79,67 @@ public class HistoricalCandleImportService {
         } catch (Exception e) {
             log.warn("Historical candle import skipped: {}", e.getMessage());
         }
+    }
+
+    public boolean hasHistoricalCsv(String symbol) {
+        if (symbol == null || symbol.isBlank()) {
+            return false;
+        }
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        Resource resource = resolver.getResource("classpath:data/candles/" + symbol.trim().toUpperCase() + ".csv");
+        return resource.exists();
+    }
+
+    public Optional<BigDecimal> readLatestCloseForSymbol(String symbol) {
+        if (symbol == null || symbol.isBlank()) {
+            return Optional.empty();
+        }
+
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        Resource resource = resolver.getResource("classpath:data/candles/" + symbol.trim().toUpperCase() + ".csv");
+        if (!resource.exists()) {
+            return Optional.empty();
+        }
+
+        BigDecimal latestClose = null;
+        Instant latestBucket = null;
+
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            boolean headerSkipped = false;
+
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                if (!headerSkipped) {
+                    headerSkipped = true;
+                    if (trimmed.toLowerCase().startsWith("date,") || trimmed.toLowerCase().startsWith("time,")) {
+                        continue;
+                    }
+                }
+
+                String[] parts = trimmed.split(",");
+                if (parts.length < 5) {
+                    continue;
+                }
+
+                try {
+                    Instant bucketStart = parseDate(parts[0].trim());
+                    BigDecimal close = new BigDecimal(parts[4].trim()).setScale(4, RoundingMode.HALF_UP);
+                    if (latestBucket == null || bucketStart.isAfter(latestBucket)) {
+                        latestBucket = bucketStart;
+                        latestClose = close;
+                    }
+                } catch (RuntimeException ignored) {
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to inspect historical CSV close for {}: {}", symbol, e.getMessage());
+        }
+
+        return Optional.ofNullable(latestClose);
     }
 
     @Transactional

@@ -20,8 +20,8 @@ public class UserController {
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<UserListResponse>> getAllUsers() {
-        return ResponseEntity.ok(userService.fetchAllUsers());
+    public ResponseEntity<List<UserListResponse>> getAllUsers(@RequestParam(defaultValue = "false") boolean includeBots) {
+        return ResponseEntity.ok(includeBots ? userService.fetchAllUsers(true) : userService.fetchAllUsers());
     }
 
     @GetMapping("profile")
