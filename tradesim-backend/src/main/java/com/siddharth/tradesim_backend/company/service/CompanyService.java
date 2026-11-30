@@ -1,5 +1,6 @@
 package com.siddharth.tradesim_backend.company.service;
 
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentRole;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
@@ -23,10 +24,14 @@ import java.util.UUID;
 public class CompanyService {
     private final CompanyRepository companyRepository;
     private final CompanyRepresentativeAssignmentRepository companyRepresentativeAssignmentRepository;
+    private final VisibilityFilterService visibilityFilterService;
 
     @Transactional(readOnly = true)
     public List<CompanyResponse> fetchCompanies() {
-        return companyRepository.findAll().stream().map(this::toResponse).toList();
+        return companyRepository.findAll().stream()
+                .filter(company -> visibilityFilterService == null || visibilityFilterService.isCompanyVisible(company.getId()))
+                .map(this::toResponse)
+                .toList();
     }
 
     @Transactional(readOnly = true)

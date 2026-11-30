@@ -2,6 +2,7 @@ package com.siddharth.tradesim_backend.wallet;
 
 import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.common.exceptions.BusinessException;
 import com.siddharth.tradesim_backend.forex.service.ForexService;
 import com.siddharth.tradesim_backend.forex.service.FxFeeService;
@@ -38,6 +39,7 @@ public class WalletService {
     private final FxFeeService fxFeeService;
     private final LedgerService ledgerService;
     private final NotificationService notificationService;
+    private final VisibilityFilterService visibilityFilterService;
 
     @Transactional
     public void createWalletForUser(UUID userId, String baseCurrency) {
@@ -166,7 +168,9 @@ public class WalletService {
         wallet.setRejectionReason(null);
         Wallet savedWallet = walletRepository.save(wallet);
 
-        notificationService.publishAdminSync("WALLET_UPDATE");
+        if (isWalletVisible(savedWallet)) {
+            notificationService.publishAdminSync("WALLET_UPDATE");
+        }
 
         return toResponse(savedWallet);
     }
@@ -175,6 +179,7 @@ public class WalletService {
     public List<WalletResponse> fetchPendingMultiCurrencyRequests() {
         return walletRepository.findByMultiCurrencyStatusOrderByCreatedAtDesc(MultiCurrencyStatus.PENDING)
                 .stream()
+                .filter(this::isWalletVisible)
                 .map(this::toResponse)
                 .toList();
     }
@@ -261,6 +266,10 @@ public class WalletService {
         }
 
         return fetchMyWallet(userId);
+    }
+
+    private boolean isWalletVisible(Wallet wallet) {
+        return visibilityFilterService == null || visibilityFilterService.isWalletVisible(wallet);
     }
 
     private WalletResponse toResponse(Wallet wallet) {

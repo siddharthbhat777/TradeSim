@@ -1,9 +1,10 @@
 package com.siddharth.tradesim_backend.ipo;
 
-import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
 import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.model.User;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.company.enums.CompanyStatus;
 import com.siddharth.tradesim_backend.company.model.Company;
@@ -29,17 +30,17 @@ import com.siddharth.tradesim_backend.notification.NotificationService;
 import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.position.PositionRepository;
 import com.siddharth.tradesim_backend.position.model.Position;
+import com.siddharth.tradesim_backend.stock.StockException;
 import com.siddharth.tradesim_backend.stock.StockRepository;
 import com.siddharth.tradesim_backend.stock.enums.StockStatus;
-import com.siddharth.tradesim_backend.stock.StockException;
 import com.siddharth.tradesim_backend.stock.model.Stock;
 import com.siddharth.tradesim_backend.stock.service.StockService;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
 import com.siddharth.tradesim_backend.trading_account.model.TradingAccount;
 import com.siddharth.tradesim_backend.user.UserException;
+import com.siddharth.tradesim_backend.wallet.WalletService;
 import com.siddharth.tradesim_backend.wallet.model.Wallet;
 import com.siddharth.tradesim_backend.wallet.model.WalletBucket;
-import com.siddharth.tradesim_backend.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +68,7 @@ public class IpoService {
     private final ForexService forexService;
     private final FxFeeService fxFeeService;
     private final NotificationService notificationService;
+    private final VisibilityFilterService visibilityFilterService;
 
     @Transactional
     public IpoOfferResponse submitIpoOffer(UUID companyId, UUID stockId, UUID actingUserId, CreateIpoOfferRequest request) {
@@ -98,7 +100,9 @@ public class IpoService {
 
         IpoOffer saved = ipoOfferRepository.save(ipoOffer);
 
-        notificationService.publishAdminSync("IPO_UPDATE");
+        if (isIpoOfferVisible(saved)) {
+            notificationService.publishAdminSync("IPO_UPDATE");
+        }
 
         return toOfferResponse(saved);
     }
@@ -107,6 +111,7 @@ public class IpoService {
     public List<IpoOfferResponse> fetchPendingIpoOffers() {
         return ipoOfferRepository.findByStatusOrderByCreatedAtDesc(IpoOfferStatus.PENDING_APPROVAL)
                 .stream()
+                .filter(this::isIpoOfferVisible)
                 .map(this::toOfferResponse)
                 .toList();
     }
@@ -117,6 +122,7 @@ public class IpoService {
         return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.SUBSCRIPTION_OPEN)
                 .stream()
                 .filter(offer -> !now.isBefore(offer.getSubscriptionEndAt()))
+                .filter(this::isIpoOfferVisible)
                 .map(this::toOfferResponse)
                 .toList();
     }
@@ -189,6 +195,7 @@ public class IpoService {
         return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.SUBSCRIPTION_OPEN)
                 .stream()
                 .filter(offer -> !now.isBefore(offer.getSubscriptionStartAt()) && now.isBefore(offer.getSubscriptionEndAt()))
+                .filter(this::isIpoOfferVisible)
                 .map(this::toOfferResponse)
                 .toList();
     }
@@ -200,6 +207,7 @@ public class IpoService {
         return ipoOfferRepository.findByStatusOrderByCreatedAtAsc(IpoOfferStatus.SUBSCRIPTION_OPEN)
                 .stream()
                 .filter(offer -> now.isBefore(offer.getSubscriptionStartAt()))
+                .filter(this::isIpoOfferVisible)
                 .map(this::toOfferResponse)
                 .toList();
     }
@@ -429,6 +437,10 @@ public class IpoService {
         }
 
         return toOfferResponse(saved);
+    }
+
+    private boolean isIpoOfferVisible(IpoOffer offer) {
+        return visibilityFilterService == null || visibilityFilterService.isIpoOfferVisible(offer);
     }
 
     private void assertActiveSubscriber(User user) {

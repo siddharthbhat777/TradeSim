@@ -5,6 +5,7 @@ import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.service.OtpService;
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
 import com.siddharth.tradesim_backend.notification.NotificationRepository;
 import com.siddharth.tradesim_backend.notification.NotificationService;
@@ -60,6 +61,9 @@ class BotGuardrailsTest {
     @Mock
     private OtpService otpService;
 
+    @Mock
+    private VisibilityFilterService visibilityFilterService;
+
     @Test
     void shouldSkipNotificationsForBotUsers() {
         NotificationService notificationService = new NotificationService(notificationRepository, messagingTemplate, authRepository);
@@ -75,22 +79,22 @@ class BotGuardrailsTest {
     }
 
     @Test
-    void shouldExcludeBotsFromDefaultUserListUnlessIncluded() {
+    void shouldDelegateUserDirectoryFilteringToVisibilityFilterService() {
         NotificationService notificationService = new NotificationService(notificationRepository, messagingTemplate, authRepository);
-        UserService userService = new UserService(authRepository, orderRepository, orderLifecycleService, assignmentRepository, passwordEncoder, otpService, notificationService);
+        UserService userService = new UserService(authRepository, orderRepository, orderLifecycleService, assignmentRepository, passwordEncoder, otpService, notificationService, visibilityFilterService);
 
         User human = User.builder().id(UUID.randomUUID()).fullName("Human").username("human").email("h@test.com").role(Role.USER).accountStatus(AccountStatus.ACTIVE).bot(false).build();
         User bot = User.builder().id(UUID.randomUUID()).fullName("Bot").username("bot").email("b@agents.tradesim.bot").role(Role.USER).accountStatus(AccountStatus.ACTIVE).bot(true).build();
         User admin = User.builder().id(UUID.randomUUID()).fullName("Admin").username("admin").email("a@test.com").role(Role.ADMIN).accountStatus(AccountStatus.ACTIVE).bot(false).build();
 
         when(authRepository.findAll()).thenReturn(List.of(human, bot, admin));
+        when(visibilityFilterService.isUserVisible(human)).thenReturn(true);
+        when(visibilityFilterService.isUserVisible(bot)).thenReturn(false);
 
-        List<UserListResponse> defaultUsers = userService.fetchAllUsers();
-        List<UserListResponse> withBots = userService.fetchAllUsers(true);
+        List<UserListResponse> result = userService.fetchAllUsers();
 
-        assertThat(defaultUsers).hasSize(1);
-        assertThat(defaultUsers.getFirst().username()).isEqualTo("human");
-        assertThat(withBots).hasSize(2);
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().username()).isEqualTo("human");
     }
 
     @Test

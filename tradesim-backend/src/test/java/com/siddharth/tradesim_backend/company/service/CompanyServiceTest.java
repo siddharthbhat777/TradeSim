@@ -1,5 +1,6 @@
 package com.siddharth.tradesim_backend.company.service;
 
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.common.exceptions.BusinessException;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentRole;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
@@ -36,6 +37,9 @@ class CompanyServiceTest {
     @Mock
     private CompanyRepresentativeAssignmentRepository companyRepresentativeAssignmentRepository;
 
+    @Mock
+    private VisibilityFilterService visibilityFilterService;
+
     @InjectMocks
     private CompanyService companyService;
 
@@ -50,6 +54,7 @@ class CompanyServiceTest {
                 .build();
 
         when(companyRepository.findAll()).thenReturn(List.of(company));
+        when(visibilityFilterService.isCompanyVisible(company.getId())).thenReturn(true);
         when(companyRepresentativeAssignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(
                 company.getId(), CompanyRepresentativeAssignmentStatus.ACTIVE, CompanyRepresentativeAssignmentRole.PRIMARY_CONTACT))
                 .thenReturn(Optional.empty());

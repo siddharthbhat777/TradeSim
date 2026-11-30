@@ -1,5 +1,8 @@
 package com.siddharth.tradesim_backend.listing;
 
+import com.siddharth.tradesim_backend.auth.model.User;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentRole;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
@@ -20,8 +23,8 @@ import com.siddharth.tradesim_backend.listing.model.dto.CreateListingRequest;
 import com.siddharth.tradesim_backend.listing.model.dto.ListingRequestResponse;
 import com.siddharth.tradesim_backend.notification.NotificationService;
 import com.siddharth.tradesim_backend.notification.enums.NotificationType;
-import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.position.PositionRepository;
+import com.siddharth.tradesim_backend.position.model.Position;
 import com.siddharth.tradesim_backend.stock.enums.StockStatus;
 import com.siddharth.tradesim_backend.stock.model.dto.StockResponse;
 import com.siddharth.tradesim_backend.stock.service.StockService;
@@ -45,6 +48,8 @@ public class ListingService {
     private final StockService stockService;
     private final PositionRepository positionRepository;
     private final NotificationService notificationService;
+    private final AuthRepository authRepository;
+    private final VisibilityFilterService visibilityFilterService;
 
     @Transactional
     public ListingRequestResponse submitListingRequest(UUID companyId, UUID actingUserId, CreateListingRequest request) {
@@ -110,7 +115,9 @@ public class ListingService {
         ListingRequest saved = listingRequestRepository.save(listingRequest);
 
         if (saved.getStatus() == ListingStatus.PENDING_EXCHANGE_APPROVAL) {
-            notificationService.publishAdminSync("LISTING_UPDATE");
+            if (isListingVisible(saved)) {
+                notificationService.publishAdminSync("LISTING_UPDATE");
+            }
         } else {
             assignmentRepository.findByCompanyIdAndStatusAndAssignmentRole(
                     companyId,
@@ -140,6 +147,7 @@ public class ListingService {
     public List<ListingRequestResponse> fetchPendingExchangeListingRequests() {
         return listingRequestRepository.findByStatusOrderByCreatedAtDesc(ListingStatus.PENDING_EXCHANGE_APPROVAL)
                 .stream()
+                .filter(this::isListingVisible)
                 .map(this::toResponse)
                 .toList();
     }
@@ -165,7 +173,9 @@ public class ListingService {
         listingRequest.setStatus(ListingStatus.PENDING_EXCHANGE_APPROVAL);
         ListingRequest saved = listingRequestRepository.save(listingRequest);
 
-        notificationService.publishAdminSync("LISTING_UPDATE");
+        if (isListingVisible(saved)) {
+            notificationService.publishAdminSync("LISTING_UPDATE");
+        }
 
         if (!saved.getSubmittedByUserId().equals(actingUserId)) {
             notificationService.notifyUser(
@@ -307,6 +317,10 @@ public class ListingService {
         return toResponse(saved);
     }
 
+    private boolean isListingVisible(ListingRequest listingRequest) {
+        return visibilityFilterService == null || visibilityFilterService.isListingVisible(listingRequest);
+    }
+
     private void notifyListingStakeholders(ListingRequest listingRequest, String message, String actionUrl) {
         UUID submitterId = listingRequest.getSubmittedByUserId();
         notificationService.notifyUser(submitterId, message, listingRequest.getId().toString(), NotificationType.LISTING_REQUEST, actionUrl);
@@ -323,8 +337,15 @@ public class ListingService {
     }
 
     private ListingRequestResponse toResponse(ListingRequest listingRequest) {
-        List<CapTableEntryResponse> capTableResponses = listingRequest.getCapTable().stream()
-                .map(entry -> new CapTableEntryResponse(entry.getUserId(), entry.getQuantity()))
+        List<CapTableEntryResponse> capTableResponses = listingRequest.getCapTable() == null
+                ? List.of()
+                : listingRequest.getCapTable().stream()
+                .map(entry -> {
+                    String fullName = authRepository != null
+                            ? authRepository.findById(entry.getUserId()).map(User::getFullName).orElse("Unknown User")
+                            : null;
+                    return new CapTableEntryResponse(entry.getUserId(), fullName, entry.getQuantity());
+                })
                 .toList();
 
         ExchangeResponse exchange = exchangeService.fetchExchange(listingRequest.getExchangeId());

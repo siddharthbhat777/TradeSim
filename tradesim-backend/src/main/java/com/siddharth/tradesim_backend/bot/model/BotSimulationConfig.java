@@ -1,6 +1,7 @@
 package com.siddharth.tradesim_backend.bot.model;
 
 import com.siddharth.tradesim_backend.bot.enums.MarketRegime;
+import com.siddharth.tradesim_backend.bot.enums.VisibilityMode;
 import com.siddharth.tradesim_backend.common.auditing.AuditableEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -33,6 +34,11 @@ public class BotSimulationConfig extends AuditableEntity {
     @Column(name = "config_key", nullable = false, length = 40)
     @Builder.Default
     private String configKey = DEFAULT_KEY;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'ALL'")
+    @Builder.Default
+    private VisibilityMode visibilityMode = VisibilityMode.ALL;
 
     @Column(nullable = false)
     @Builder.Default

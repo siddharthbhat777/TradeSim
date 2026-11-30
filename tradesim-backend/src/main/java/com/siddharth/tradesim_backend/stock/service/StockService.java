@@ -1,11 +1,12 @@
 package com.siddharth.tradesim_backend.stock.service;
 
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
+import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.company.enums.CompanyStatus;
 import com.siddharth.tradesim_backend.company.model.Company;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepository;
-import com.siddharth.tradesim_backend.company.CompanyException;
-import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.ExchangeException;
+import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.model.Exchange;
 import com.siddharth.tradesim_backend.notification.NotificationService;
 import com.siddharth.tradesim_backend.notification.enums.NotificationType;
@@ -13,11 +14,11 @@ import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
+import com.siddharth.tradesim_backend.stock.StockException;
 import com.siddharth.tradesim_backend.stock.StockRepository;
 import com.siddharth.tradesim_backend.stock.enums.MarketCapCategory;
 import com.siddharth.tradesim_backend.stock.enums.Sector;
 import com.siddharth.tradesim_backend.stock.enums.StockStatus;
-import com.siddharth.tradesim_backend.stock.StockException;
 import com.siddharth.tradesim_backend.stock.model.Stock;
 import com.siddharth.tradesim_backend.stock.model.dto.CreateStockRequest;
 import com.siddharth.tradesim_backend.stock.model.dto.StockResponse;
@@ -44,6 +45,7 @@ public class StockService {
     private final ExchangeRepository exchangeRepository;
     private final CompanyRepository companyRepository;
     private final NotificationService notificationService;
+    private final VisibilityFilterService visibilityFilterService;
 
     private record StockCap(UUID stockId, BigDecimal marketCap) {}
 
@@ -62,7 +64,9 @@ public class StockService {
 
     @Transactional(readOnly = true)
     public List<StockResponse> fetchStocks() {
-        List<Stock> allStocks = stockRepository.findAll();
+        List<Stock> allStocks = stockRepository.findAll().stream()
+                .filter(stock -> visibilityFilterService == null || visibilityFilterService.isStockVisible(stock))
+                .toList();
         List<Exchange> allExchanges = exchangeRepository.findAll();
         Map<UUID, Exchange> exchangeMap = allExchanges.stream().collect(Collectors.toMap(Exchange::getId, e -> e));
 
