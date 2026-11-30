@@ -15,6 +15,7 @@ import { CompanyService } from '../services/company/company-service';
 import { UserService } from '../services/user/user-service';
 import { DataSyncService } from '../services/data-sync/data-sync-service';
 import { NotificationService } from '../services/notification/notification-service';
+import { MarketDataService } from '../services/market-data/market-data-service';
 import { TimeAgoPipe } from '../shared/pipes/time-ago-pipe';
 import { Role } from '../constants/auth';
 import { CompanyResponse } from '../models/company';
@@ -63,14 +64,15 @@ const ADMIN_MENU: NavItem[] = [
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Workspace implements OnInit, OnDestroy {
-  private authService = inject(AuthService);
-  private userService = inject(UserService);
-  private dialogService = inject(DialogService);
-  private companyService = inject(CompanyService);
-  private dataSyncService = inject(DataSyncService);
-  private notificationService = inject(NotificationService);
-  private router = inject(Router);
-  private destroyRef = inject(DestroyRef);
+  private readonly authService = inject(AuthService);
+  private readonly userService = inject(UserService);
+  private readonly dialogService = inject(DialogService);
+  private readonly companyService = inject(CompanyService);
+  private readonly dataSyncService = inject(DataSyncService);
+  private readonly notificationService = inject(NotificationService);
+  private readonly marketDataService = inject(MarketDataService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isCollapsed = signal(false);
   readonly isMobileMenuOpen = signal(false);
@@ -133,6 +135,8 @@ export class Workspace implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     if (this.authService.isLoggedIn()) {
+      this.marketDataService.connect();
+
       this.userService.getProfile().subscribe(profile => {
         this.userProfile.set(profile);
         if (this.isCompanyRepresentative()) {
@@ -164,6 +168,7 @@ export class Workspace implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.dataSyncService.disconnect();
     this.notificationService.disconnect();
+    this.marketDataService.disconnect();
   }
 
   private handleRoleChange(): void {

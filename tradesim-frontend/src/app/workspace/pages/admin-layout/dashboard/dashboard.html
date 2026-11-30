@@ -99,7 +99,8 @@
 
         <div class="market-chart-wrapper">
             @if (chartData().length > 0) {
-            <app-candlestick-chart [data]="chartData()" width="100%" [height]="400" currency="USD">
+            <app-candlestick-chart [data]="chartData()" width="100%" [height]="400"
+                [currency]="selectedExchangeCurrency()">
             </app-candlestick-chart>
             } @else {
             <div class="chart-empty-state">

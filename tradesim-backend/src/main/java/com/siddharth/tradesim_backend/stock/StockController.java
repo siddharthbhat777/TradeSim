@@ -1,5 +1,8 @@
 package com.siddharth.tradesim_backend.stock;
 
+import com.siddharth.tradesim_backend.candle.enums.CandleInterval;
+import com.siddharth.tradesim_backend.candle.model.dto.CandleResponse;
+import com.siddharth.tradesim_backend.candle.service.CandleService;
 import com.siddharth.tradesim_backend.stock.model.dto.ChangeStatusRequest;
 import com.siddharth.tradesim_backend.stock.model.dto.CreateStockRequest;
 import com.siddharth.tradesim_backend.stock.model.dto.StockResponse;
@@ -19,6 +22,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StockController {
     private final StockService stockService;
+    private final CandleService candleService;
 
     @GetMapping
     public ResponseEntity<List<StockResponse>> getStocks() {
@@ -33,6 +37,15 @@ public class StockController {
     @GetMapping("{stockId}")
     public ResponseEntity<StockResponse> getStock(@PathVariable UUID stockId) {
         return ResponseEntity.ok(stockService.getStock(stockId));
+    }
+
+    @GetMapping("{stockId}/candles")
+    public ResponseEntity<List<CandleResponse>> getStockCandles(
+            @PathVariable UUID stockId,
+            @RequestParam(defaultValue = "ONE_DAY") CandleInterval interval,
+            @RequestParam(defaultValue = "200") Integer limit
+    ) {
+        return ResponseEntity.ok(candleService.fetchStockCandles(stockId, interval, limit));
     }
 
     @PostMapping("add")

@@ -1,13 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ExchangeService } from '../../../services/exchange/exchange-service';
 import { MarketIndexService } from '../../../services/market-index/market-index-service';
 import { StockService } from '../../../services/stock/stock-service';
+import { MarketDataService } from '../../../services/market-data/market-data-service';
 import { Exchange } from '../../../models/exchange';
 import { MarketIndex } from '../../../models/market-index';
 import { Stock } from '../../../models/stock';
+import { CandleInterval, CandleResponse } from '../../../models/candle';
 import { Dropdown } from '../../../shared/components/dropdown/dropdown';
 import { Card } from '../../../shared/components/card/card';
 import { EmptyState } from '../../../shared/components/empty-state/empty-state';
@@ -19,6 +21,7 @@ import { Badge } from '../../../shared/components/badge/badge';
 import { Drawer } from '../../../shared/components/drawer/drawer';
 import { Slider } from '../../../shared/components/slider/slider';
 import { CheckboxGroup } from '../../../shared/components/checkbox/checkbox-group/checkbox-group';
+import { SegmentedControl, SegmentOption } from '../../../shared/components/segmented-control/segmented-control';
 import { CandlestickChart, CandlestickData } from '../../../shared/components/charts/candlestick-chart/candlestick-chart';
 import { Clock } from './clock/clock';
 import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
@@ -26,7 +29,7 @@ import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
 @Component({
   selector: 'app-market',
   imports: [
-    CommonModule,
+    DecimalPipe,
     FormsModule,
     Dropdown,
     Card,
@@ -40,6 +43,7 @@ import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
     Drawer,
     Slider,
     CheckboxGroup,
+    SegmentedControl,
     CandlestickChart,
     Clock,
     FormatCurrencyPipe
@@ -52,6 +56,7 @@ export class Market implements OnInit {
   private readonly exchangeService = inject(ExchangeService);
   private readonly marketIndexService = inject(MarketIndexService);
   private readonly stockService = inject(StockService);
+  private readonly marketDataService = inject(MarketDataService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -63,6 +68,15 @@ export class Market implements OnInit {
 
   readonly indices = signal<MarketIndex[]>([]);
   readonly selectedIndexId = signal<string | null>(null);
+  readonly selectedInterval = signal<CandleInterval>('ONE_DAY');
+
+  readonly intervalOptions: SegmentOption<CandleInterval>[] = [
+    { label: '1m', value: 'ONE_MINUTE' },
+    { label: '5m', value: 'FIVE_MINUTES' },
+    { label: '15m', value: 'FIFTEEN_MINUTES' },
+    { label: '1h', value: 'ONE_HOUR' },
+    { label: '1d', value: 'ONE_DAY' }
+  ];
 
   readonly rawStocks = signal<Stock[]>([]);
   readonly indexChartData = signal<CandlestickData[]>([]);
@@ -244,7 +258,7 @@ export class Market implements OnInit {
   });
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const exchangeId = this.selectedExchangeId();
 
       this._appliedPriceRange.set(null);
@@ -256,28 +270,80 @@ export class Market implements OnInit {
       this.appliedMarketCapCategories.set([]);
       this.draftMarketCapCategories.set([]);
 
-      if (exchangeId) {
-        this.marketIndexService.getIndicesByExchange(exchangeId).subscribe(data => {
-          this.indices.set(data);
-          if (data.length > 0) {
-            this.selectedIndexId.set(data[0].id);
-          } else {
-            this.selectedIndexId.set(null);
-          }
-        });
-      } else {
+      if (!exchangeId) {
         this.indices.set([]);
         this.selectedIndexId.set(null);
+        return;
       }
+
+      const sub = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe(data => {
+        this.indices.set(data);
+        if (data.length > 0) {
+          this.selectedIndexId.set(data[0].id);
+        } else {
+          this.selectedIndexId.set(null);
+        }
+      });
+
+      onCleanup(() => sub.unsubscribe());
     });
 
-    effect(() => {
+    effect((onCleanup) => {
       const indexId = this.selectedIndexId();
-      if (indexId) {
+      const interval = this.selectedInterval();
+
+      if (!indexId) {
         this.indexChartData.set([]);
-      } else {
-        this.indexChartData.set([]);
+        return;
       }
+
+      const limit = interval === 'ONE_DAY' ? 500 : 200;
+      const sub = this.marketIndexService.getIndexCandles(indexId, interval, limit).subscribe({
+        next: (candles) => {
+          this.indexChartData.set(candles.map(c => this.toCandlestickData(c)));
+        },
+        error: () => {
+          this.indexChartData.set([]);
+        }
+      });
+
+      onCleanup(() => sub.unsubscribe());
+    });
+
+    let lastStockTick = this.marketDataService.latestStockTick();
+    effect(() => {
+      const tick = this.marketDataService.latestStockTick();
+      if (!tick || tick === lastStockTick) return;
+      lastStockTick = tick;
+
+      untracked(() => {
+        this.rawStocks.update(stocks =>
+          stocks.map(s => s.id === tick.stockId ? {
+            ...s,
+            currentPrice: tick.currentPrice,
+            dayVolume: tick.dayVolume,
+            marketCap: tick.marketCap > 0 ? tick.marketCap : s.marketCap
+          } : s)
+        );
+      });
+    });
+
+    let lastIndexTick = this.marketDataService.latestIndexTick();
+    effect(() => {
+      const tick = this.marketDataService.latestIndexTick();
+      if (!tick || tick === lastIndexTick) return;
+      lastIndexTick = tick;
+
+      untracked(() => {
+        if (this.selectedIndexId() !== tick.indexId) {
+          return;
+        }
+
+        const liveCandle = tick.candles[this.selectedInterval()];
+        if (liveCandle) {
+          this.upsertIndexCandle(liveCandle);
+        }
+      });
     });
   }
 
@@ -294,6 +360,32 @@ export class Market implements OnInit {
       this.rawStocks.set(data);
       this.isLoadingStocks.set(false);
     });
+  }
+
+  private upsertIndexCandle(candle: CandleResponse): void {
+    const incoming = this.toCandlestickData(candle);
+    this.indexChartData.update(existing => {
+      if (existing.length === 0) {
+        return [incoming];
+      }
+      const lastIndex = existing.length - 1;
+      if (existing[lastIndex].time === incoming.time) {
+        const updated = [...existing];
+        updated[lastIndex] = incoming;
+        return updated;
+      }
+      return [...existing, incoming];
+    });
+  }
+
+  private toCandlestickData(c: CandleResponse): CandlestickData {
+    return {
+      time: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close
+    };
   }
 
   onSelectStock(stock: Stock): void {

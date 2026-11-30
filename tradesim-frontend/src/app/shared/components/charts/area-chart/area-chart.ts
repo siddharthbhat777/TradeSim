@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, HostListener, inject, input, OnDestroy, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, OnDestroy, signal, viewChild } from '@angular/core';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SegmentedControl, SegmentOption } from '../../segmented-control/segmented-control';
@@ -30,7 +30,10 @@ export interface XAxisTick {
   imports: [DatePipe, FormatCurrencyPipe, FormsModule, SegmentedControl],
   templateUrl: './area-chart.html',
   styleUrl: './area-chart.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape()'
+  }
 })
 export class AreaChart implements OnDestroy {
   private readonly document = inject(DOCUMENT);
@@ -62,7 +65,7 @@ export class AreaChart implements OnDestroy {
     { label: '1M', value: 30 },
     { label: '3M', value: 90 },
     { label: '6M', value: 180 },
-    { label: 'ALL', value: 365 }
+    { label: 'ALL', value: 5000 }
   ];
 
   readonly selectedTimeframe = signal<number>(30);
@@ -85,7 +88,6 @@ export class AreaChart implements OnDestroy {
     });
   }
 
-  @HostListener('document:keydown.escape')
   onEscape() {
     if (this.isFullScreen()) {
       this.toggleFullScreen();
@@ -120,7 +122,8 @@ export class AreaChart implements OnDestroy {
       if (item.value > max) max = item.value;
     }
 
-    const paddingValue = (max - min) * 0.1;
+    const span = max - min;
+    const paddingValue = span > 0 ? span * 0.1 : Math.max(Math.abs(max) * 0.02, 1);
     min -= paddingValue;
     max += paddingValue;
 

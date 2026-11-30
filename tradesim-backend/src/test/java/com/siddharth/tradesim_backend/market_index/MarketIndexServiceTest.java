@@ -1,5 +1,6 @@
 package com.siddharth.tradesim_backend.market_index;
 
+import com.siddharth.tradesim_backend.candle.service.CandleService;
 import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.ExchangeService;
 import com.siddharth.tradesim_backend.market_index.model.MarketIndex;
@@ -46,6 +47,9 @@ class MarketIndexServiceTest {
 
     @Mock
     private StockRepository stockRepository;
+
+    @Mock
+    private CandleService candleService;
 
     @InjectMocks
     private MarketIndexService marketIndexService;
@@ -185,6 +189,8 @@ class MarketIndexServiceTest {
 
         assertNotNull(response);
         verify(marketIndexRepository).save(marketIndex);
+        verify(candleService).backfillIndexDailyCandles(any(MarketIndex.class));
+        verify(candleService).recordIndexValue(any(MarketIndex.class), any(BigDecimal.class));
         assertNotNull(marketIndex.getBaseMarketCap());
     }
 
@@ -201,5 +207,6 @@ class MarketIndexServiceTest {
         marketIndexService.updateIndicesForStock(stockId);
 
         verify(marketIndexRepository).save(marketIndex);
+        verify(candleService).recordIndexValue(any(MarketIndex.class), any(BigDecimal.class));
     }
 }

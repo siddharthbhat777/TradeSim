@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal, DestroyRef, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,8 +20,10 @@ import { IpoService } from '../../../../services/ipo/ipo-service';
 import { ListingService } from '../../../../services/listing/listing-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
 import { DataSyncService } from '../../../../services/data-sync/data-sync-service';
+import { MarketDataService } from '../../../../services/market-data/market-data-service';
 import { Exchange } from '../../../../models/exchange';
 import { MarketIndex } from '../../../../models/market-index';
+import { CandleResponse } from '../../../../models/candle';
 
 interface DashboardStats {
   totalUsers: number;
@@ -40,7 +42,8 @@ interface PendingAction {
 @Component({
   selector: 'app-dashboard',
   imports: [
-    CommonModule,
+    DatePipe,
+    DecimalPipe,
     FormsModule,
     Card,
     Badge,
@@ -66,8 +69,8 @@ export class Dashboard implements OnInit {
   private readonly listingService = inject(ListingService);
   private readonly walletService = inject(WalletService);
   private readonly dataSync = inject(DataSyncService);
+  private readonly marketDataService = inject(MarketDataService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly stats = signal<DashboardStats | null>(null);
 
@@ -76,6 +79,10 @@ export class Dashboard implements OnInit {
     this.exchanges().map(e => ({ label: e.code, value: e.id, fullName: e.name }))
   );
   readonly selectedExchangeId = signal<string | null>(null);
+  readonly selectedExchangeCurrency = computed(() => {
+    const id = this.selectedExchangeId();
+    return this.exchanges().find(e => e.id === id)?.currency || 'USD';
+  });
 
   readonly indices = signal<MarketIndex[]>([]);
   readonly indexOptions = computed<DropdownOption<string>[]>(() =>
@@ -94,37 +101,70 @@ export class Dashboard implements OnInit {
   ]);
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const exchangeId = this.selectedExchangeId();
-      if (exchangeId) {
-        this.loadIndices(exchangeId);
-      } else {
+      if (!exchangeId) {
         this.indices.set([]);
         this.selectedIndexId.set(null);
+        return;
       }
-    }, { allowSignalWrites: true });
 
-    effect(() => {
+      const sub = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe({
+        next: (indices) => {
+          this.indices.set(indices);
+          if (indices.length > 0) {
+            this.selectedIndexId.set(indices[0].id);
+          } else {
+            this.selectedIndexId.set(null);
+          }
+        }
+      });
+
+      onCleanup(() => sub.unsubscribe());
+    });
+
+    effect((onCleanup) => {
       const indexId = this.selectedIndexId();
-      const currentIndices = this.indices();
+      if (!indexId) {
+        this.chartData.set([]);
+        return;
+      }
 
-      if (indexId && currentIndices.length > 0) {
-        const selected = currentIndices.find(i => i.id === indexId);
-        if (selected && selected.dayOpen != null && selected.currentValue != null) {
-          this.chartData.set([{
-            time: new Date(),
-            open: selected.dayOpen,
-            high: selected.dayHigh ?? selected.dayOpen,
-            low: selected.dayLow ?? selected.dayOpen,
-            close: selected.currentValue
-          }]);
-        } else {
+      const sub = this.marketIndexService.getIndexCandles(indexId, 'ONE_DAY', 365).subscribe({
+        next: (candles) => {
+          this.chartData.set(candles.map(c => ({
+            time: c.time,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close
+          })));
+        },
+        error: () => {
           this.chartData.set([]);
         }
-      } else {
-        this.chartData.set([]);
-      }
-    }, { allowSignalWrites: true });
+      });
+
+      onCleanup(() => sub.unsubscribe());
+    });
+
+    let lastIndexTick = this.marketDataService.latestIndexTick();
+    effect(() => {
+      const tick = this.marketDataService.latestIndexTick();
+      if (!tick || tick === lastIndexTick) return;
+      lastIndexTick = tick;
+
+      untracked(() => {
+        if (this.selectedIndexId() !== tick.indexId) {
+          return;
+        }
+
+        const dailyCandle = tick.candles['ONE_DAY'];
+        if (dailyCandle) {
+          this.upsertCandle(dailyCandle);
+        }
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -231,23 +271,30 @@ export class Dashboard implements OnInit {
 
         actions.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
         this.pendingActions.set(actions.slice(0, 5));
-
-        this.cdr.markForCheck();
       }
     });
   }
 
-  private loadIndices(exchangeId: string): void {
-    this.marketIndexService.getIndicesByExchange(exchangeId).subscribe({
-      next: (indices) => {
-        this.indices.set(indices);
-        if (indices.length > 0) {
-          this.selectedIndexId.set(indices[0].id);
-        } else {
-          this.selectedIndexId.set(null);
-        }
-        this.cdr.markForCheck();
+  private upsertCandle(candle: CandleResponse): void {
+    const incoming: CandlestickData = {
+      time: candle.time,
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close
+    };
+
+    this.chartData.update(existing => {
+      if (existing.length === 0) {
+        return [incoming];
       }
+      const lastIndex = existing.length - 1;
+      if (existing[lastIndex].time === incoming.time) {
+        const updated = [...existing];
+        updated[lastIndex] = incoming;
+        return updated;
+      }
+      return [...existing, incoming];
     });
   }
 }

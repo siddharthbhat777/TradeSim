@@ -1,5 +1,6 @@
 package com.siddharth.tradesim_backend.market_index;
 
+import com.siddharth.tradesim_backend.candle.service.CandleService;
 import com.siddharth.tradesim_backend.exchange.ExchangeRepository;
 import com.siddharth.tradesim_backend.exchange.ExchangeService;
 import com.siddharth.tradesim_backend.market_index.model.MarketIndex;
@@ -32,6 +33,7 @@ public class MarketIndexService {
     private final ExchangeRepository exchangeRepository;
     private final ExchangeService exchangeService;
     private final StockRepository stockRepository;
+    private final CandleService candleService;
 
     @Transactional(readOnly = true)
     public List<MarketIndexResponse> fetchAllIndices() {
@@ -137,7 +139,11 @@ public class MarketIndexService {
         index.setDayLow(index.getBaseValue());
         index.setLastTradingDate(today);
 
-        return toResponse(marketIndexRepository.save(index));
+        MarketIndex saved = marketIndexRepository.save(index);
+        candleService.backfillIndexDailyCandles(index);
+        candleService.recordIndexValue(index, index.getBaseValue());
+
+        return toResponse(saved);
     }
 
     @Transactional
@@ -180,6 +186,7 @@ public class MarketIndexService {
 
         index.setCurrentValue(currentValue);
         marketIndexRepository.save(index);
+        candleService.recordIndexValue(index, currentValue);
     }
 
     private BigDecimal calculateCurrentMarketCap(UUID indexId) {

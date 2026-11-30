@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, HostListener, inject, input, OnDestroy, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, OnDestroy, signal, viewChild } from '@angular/core';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SegmentedControl, SegmentOption } from '../../segmented-control/segmented-control';
@@ -39,7 +39,10 @@ export interface XAxisTick {
   imports: [DatePipe, FormatCurrencyPipe, FormsModule, SegmentedControl],
   templateUrl: './candlestick-chart.html',
   styleUrl: './candlestick-chart.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape()'
+  }
 })
 export class CandlestickChart implements OnDestroy {
   private readonly document = inject(DOCUMENT);
@@ -77,7 +80,7 @@ export class CandlestickChart implements OnDestroy {
     { label: '1M', value: 30 },
     { label: '3M', value: 90 },
     { label: '6M', value: 180 },
-    { label: 'ALL', value: 365 }
+    { label: 'ALL', value: 5000 }
   ];
 
   readonly selectedTimeframe = signal<number>(30);
@@ -100,7 +103,6 @@ export class CandlestickChart implements OnDestroy {
     });
   }
 
-  @HostListener('document:keydown.escape')
   onEscape() {
     if (this.isFullScreen()) {
       this.toggleFullScreen();
@@ -135,7 +137,8 @@ export class CandlestickChart implements OnDestroy {
       if (item.high > max) max = item.high;
     }
 
-    const paddingValue = (max - min) * 0.05;
+    const span = max - min;
+    const paddingValue = span > 0 ? span * 0.05 : Math.max(Math.abs(max) * 0.02, 1);
     min -= paddingValue;
     max += paddingValue;
 

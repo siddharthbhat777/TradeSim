@@ -1,5 +1,6 @@
 package com.siddharth.tradesim_backend.stock.service;
 
+import com.siddharth.tradesim_backend.candle.service.CandleService;
 import com.siddharth.tradesim_backend.order.enums.OrderSide;
 import com.siddharth.tradesim_backend.order.orderbook.OrderBook;
 import com.siddharth.tradesim_backend.order.orderbook.OrderBookEntry;
@@ -43,6 +44,9 @@ class MarketStateServiceTest {
 
     @Mock
     private MarketIndexService marketIndexService;
+
+    @Mock
+    private CandleService candleService;
 
     @InjectMocks
     private MarketStateService marketStateService;
@@ -135,6 +139,7 @@ class MarketStateServiceTest {
         assertThat(stock.getTotalVolume()).isEqualTo(10L);
         verify(stockRepository).save(stock);
         verify(marketIndexService).updateIndicesForStock(stockId);
+        verify(candleService).recordStockTrade(stock, BigDecimal.valueOf(100), 10);
     }
 
     @Test
@@ -161,6 +166,7 @@ class MarketStateServiceTest {
         assertThat(stock.getTotalVolume()).isEqualTo(55L);
         verify(stockRepository).save(stock);
         verify(marketIndexService).updateIndicesForStock(stockId);
+        verify(candleService).recordStockTrade(stock, BigDecimal.valueOf(110), 5);
     }
 
     @Test

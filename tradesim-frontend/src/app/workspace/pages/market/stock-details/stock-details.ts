@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Stock } from '../../../../models/stock';
+import { CandleInterval, CandleResponse } from '../../../../models/candle';
 import { OrderService } from '../../../../services/order/order-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
 import { PositionService } from '../../../../services/position/position-service';
@@ -10,9 +12,12 @@ import { TradingAccountService } from '../../../../services/trading-account/trad
 import { ForexService } from '../../../../services/forex/forex-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { NotificationService } from '../../../../services/notification/notification-service';
+import { MarketDataService } from '../../../../services/market-data/market-data-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { Card } from '../../../../shared/components/card/card';
 import { CandlestickChart, CandlestickData } from '../../../../shared/components/charts/candlestick-chart/candlestick-chart';
+import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
+import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
 import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { Button } from '../../../../shared/components/button/button';
 import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pipe';
@@ -27,9 +32,12 @@ import { FundManagerModal } from './fund-manager-modal/fund-manager-modal';
 @Component({
   selector: 'app-stock-details',
   imports: [
-    CommonModule,
+    DecimalPipe,
+    FormsModule,
     Card,
     CandlestickChart,
+    EmptyState,
+    SegmentedControl,
     Drawer,
     Button,
     FormatCurrencyPipe,
@@ -52,14 +60,26 @@ export class StockDetails implements OnInit {
   private readonly tradingAccountService = inject(TradingAccountService);
   private readonly forexService = inject(ForexService);
   private readonly notificationService = inject(NotificationService);
+  private readonly marketDataService = inject(MarketDataService);
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly stock = signal<Stock | null>(null);
+  private readonly stockId = computed(() => this.stock()?.id ?? null);
   readonly isLoading = signal<boolean>(true);
+  readonly isLoadingChart = signal<boolean>(false);
 
   readonly supportedCurrencies = signal<string[]>([]);
   readonly chartData = signal<CandlestickData[]>([]);
+  readonly selectedInterval = signal<CandleInterval>('ONE_DAY');
+
+  readonly intervalOptions: SegmentOption<CandleInterval>[] = [
+    { label: '1m', value: 'ONE_MINUTE' },
+    { label: '5m', value: 'FIVE_MINUTES' },
+    { label: '15m', value: 'FIFTEEN_MINUTES' },
+    { label: '1h', value: 'ONE_HOUR' },
+    { label: '1d', value: 'ONE_DAY' }
+  ];
 
   readonly activeOrderPayload = signal<OrderTicketPayload | null>(null);
 
@@ -85,19 +105,59 @@ export class StockDetails implements OnInit {
   });
 
   readonly availableShares = computed(() => {
-    const currentStock = this.stock();
-    if (!currentStock) return 0;
-    const position = this.positionService.positions().find(p => p.stockId === currentStock.id);
+    const currentId = this.stockId();
+    if (!currentId) return 0;
+    const position = this.positionService.positions().find(p => p.stockId === currentId);
     if (!position) return 0;
     return Math.max(0, position.quantity - position.lockedQuantity);
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const id = this.stockId();
+      const interval = this.selectedInterval();
+      if (!id) return;
+
+      this.isLoadingChart.set(true);
+      const limit = interval === 'ONE_DAY' ? 500 : 200;
+
+      const sub = this.stockService.getStockCandles(id, interval, limit).subscribe({
+        next: (candles) => {
+          this.chartData.set(candles.map(c => this.toCandlestickData(c)));
+          this.isLoadingChart.set(false);
+        },
+        error: () => {
+          this.chartData.set([]);
+          this.isLoadingChart.set(false);
+        }
+      });
+
+      onCleanup(() => sub.unsubscribe());
+    });
+
+    let lastStockTick = this.marketDataService.latestStockTick();
     effect(() => {
-      const currentStock = this.stock();
-      if (currentStock) {
-        this.generateHistoricalData(currentStock.currentPrice);
-      }
+      const tick = this.marketDataService.latestStockTick();
+      if (!tick || tick === lastStockTick) return;
+      lastStockTick = tick;
+
+      untracked(() => {
+        if (this.stockId() !== tick.stockId) {
+          return;
+        }
+
+        this.stock.update(s => s ? {
+          ...s,
+          currentPrice: tick.currentPrice,
+          dayVolume: tick.dayVolume,
+          marketCap: tick.marketCap > 0 ? tick.marketCap : s.marketCap
+        } : null);
+
+        const liveCandle = tick.candles[this.selectedInterval()];
+        if (liveCandle) {
+          this.upsertCandle(liveCandle);
+        }
+      });
     });
   }
 
@@ -150,6 +210,32 @@ export class StockDetails implements OnInit {
         this.onBack();
       }
     });
+  }
+
+  private upsertCandle(candle: CandleResponse): void {
+    const incoming = this.toCandlestickData(candle);
+    this.chartData.update(existing => {
+      if (existing.length === 0) {
+        return [incoming];
+      }
+      const lastIndex = existing.length - 1;
+      if (existing[lastIndex].time === incoming.time) {
+        const updated = [...existing];
+        updated[lastIndex] = incoming;
+        return updated;
+      }
+      return [...existing, incoming];
+    });
+  }
+
+  private toCandlestickData(c: CandleResponse): CandlestickData {
+    return {
+      time: c.time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close
+    };
   }
 
   onBack(): void {
@@ -273,19 +359,5 @@ export class StockDetails implements OnInit {
   onBackToMarket(): void {
     this.showSuccessDrawer.set(false);
     setTimeout(() => this.onBack(), 300);
-  }
-
-  private generateHistoricalData(basePrice: number): void {
-    const data: CandlestickData[] = Array.from({ length: 60 }).map((_, i) => {
-      const date = new Date();
-      date.setDate(date.getDate() - (60 - i));
-      const variation = Math.sin(i * 0.15) * (basePrice * 0.05) + (i * (basePrice * 0.002));
-      const open = Math.max(1, basePrice + variation + (Math.random() * 4 - 2));
-      const high = open + Math.random() * (basePrice * 0.03) + 1;
-      const low = Math.max(1, open - Math.random() * (basePrice * 0.03) - 1);
-      const close = Math.min(high, Math.max(low, open + (Math.random() * 6 - 3)));
-      return { time: date, open, high, low, close };
-    });
-    this.chartData.set(data);
   }
 }
