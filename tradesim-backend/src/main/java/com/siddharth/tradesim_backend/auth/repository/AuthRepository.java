@@ -18,6 +18,8 @@ public interface AuthRepository extends JpaRepository<User, UUID> {
 
     boolean existsByUsername(String username);
 
+    Optional<User> findByUsername(String username);
+
     @Query("""
             SELECT u FROM User u
             WHERE u.username = :input OR u.email = :input
@@ -27,4 +29,8 @@ public interface AuthRepository extends JpaRepository<User, UUID> {
     List<User> findByAccountStatus(AccountStatus status);
 
     List<User> findByRole(Role role);
+
+    List<User> findByBotTrueAndAccountStatus(AccountStatus status);
+
+    long countByBotTrue();
 }

@@ -1,13 +1,14 @@
 package com.siddharth.tradesim_backend.user;
 
 import com.siddharth.tradesim_backend.auth.AuthException;
-import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
-import com.siddharth.tradesim_backend.auth.enums.ThemePreference;
-import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
+import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
 import com.siddharth.tradesim_backend.auth.enums.Role;
+import com.siddharth.tradesim_backend.auth.enums.ThemePreference;
 import com.siddharth.tradesim_backend.auth.model.User;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.service.OtpService;
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
 import com.siddharth.tradesim_backend.notification.NotificationService;
@@ -35,11 +36,13 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final NotificationService notificationService;
+    private final VisibilityFilterService visibilityFilterService;
 
     @Transactional(readOnly = true)
     public List<UserListResponse> fetchAllUsers() {
         return authRepository.findAll().stream()
                 .filter(user -> user.getRole() != Role.ADMIN)
+                .filter(user -> visibilityFilterService == null || visibilityFilterService.isUserVisible(user))
                 .map(user -> new UserListResponse(
                         user.getId(),
                         user.getFullName(),

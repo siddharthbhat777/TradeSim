@@ -1,5 +1,6 @@
 export interface CapTableEntryResponse {
     userId: string;
+    fullName?: string | null;
     quantity: number;
 }
 

@@ -1,7 +1,8 @@
 package com.siddharth.tradesim_backend.portfolio.service;
 
-import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.model.User;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.portfolio.PortfolioSnapshotRepository;
 import com.siddharth.tradesim_backend.portfolio.model.PortfolioSnapshot;
 import com.siddharth.tradesim_backend.portfolio.model.dto.PortfolioResponse;
@@ -25,7 +26,9 @@ public class PortfolioSnapshotService {
 
     @Transactional
     public void createDailySnapshots() {
-        List<User> users = authRepository.findAll();
+        List<User> users = authRepository.findAll().stream()
+                .filter(user -> user.getRole() != Role.ADMIN && !user.isBot())
+                .toList();
         LocalDate snapshotDate = LocalDate.now(clock);
 
         for (User user : users) {

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe, SlicePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Card } from '../../../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../../../shared/components/table/table';
@@ -20,7 +20,8 @@ import { UserListResponse } from '../../../../../models/user';
 @Component({
   selector: 'app-listing-approvals',
   imports: [
-    CommonModule,
+    DecimalPipe,
+    SlicePipe,
     ReactiveFormsModule,
     Card,
     Table,

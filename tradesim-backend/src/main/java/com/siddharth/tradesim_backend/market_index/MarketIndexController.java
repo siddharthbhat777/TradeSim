@@ -1,5 +1,8 @@
 package com.siddharth.tradesim_backend.market_index;
 
+import com.siddharth.tradesim_backend.candle.enums.CandleInterval;
+import com.siddharth.tradesim_backend.candle.model.dto.CandleResponse;
+import com.siddharth.tradesim_backend.candle.service.CandleService;
 import com.siddharth.tradesim_backend.market_index.model.dto.AddConstituentRequest;
 import com.siddharth.tradesim_backend.market_index.model.dto.CreateMarketIndexRequest;
 import com.siddharth.tradesim_backend.market_index.model.dto.MarketIndexConstituentResponse;
@@ -19,6 +22,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MarketIndexController {
     private final MarketIndexService marketIndexService;
+    private final CandleService candleService;
 
     @GetMapping
     public ResponseEntity<List<MarketIndexResponse>> getAllIndices() {
@@ -33,6 +37,15 @@ public class MarketIndexController {
     @GetMapping("{indexId}/constituents")
     public ResponseEntity<List<MarketIndexConstituentResponse>> getConstituents(@PathVariable UUID indexId) {
         return ResponseEntity.ok(marketIndexService.fetchConstituents(indexId));
+    }
+
+    @GetMapping("{indexId}/candles")
+    public ResponseEntity<List<CandleResponse>> getIndexCandles(
+            @PathVariable UUID indexId,
+            @RequestParam(defaultValue = "ONE_DAY") CandleInterval interval,
+            @RequestParam(defaultValue = "200") Integer limit
+    ) {
+        return ResponseEntity.ok(candleService.fetchIndexCandles(indexId, interval, limit));
     }
 
     @PostMapping

@@ -7,12 +7,14 @@ import { TradingAccountService } from '../../../../services/trading-account/trad
 import { ForexService } from '../../../../services/forex/forex-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { NotificationService } from '../../../../services/notification/notification-service';
+import { MarketDataService } from '../../../../services/market-data/market-data-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ActivatedRoute } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { Stock } from '../../../../models/stock';
+import { StockTickEvent } from '../../../../models/candle';
 import { AppNotification } from '../../../../models/notification';
 import { OrderTicketPayload } from './order-ticket/order-ticket';
 
@@ -33,6 +35,7 @@ describe('StockDetails', () => {
   let stockServiceSpy: any;
   let toastServiceSpy: any;
   let notificationEvents$: Subject<AppNotification>;
+  let latestStockTick: WritableSignal<StockTickEvent | null>;
 
   const mockStock: Stock = {
     id: 's-1',
@@ -72,6 +75,7 @@ describe('StockDetails', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
 
     notificationEvents$ = new Subject<AppNotification>();
+    latestStockTick = signal<StockTickEvent | null>(null);
 
     orderServiceSpy = {
       createOrder: vi.fn().mockReturnValue(of({})),
@@ -120,7 +124,10 @@ describe('StockDetails', () => {
     };
 
     stockServiceSpy = {
-      getStock: vi.fn().mockReturnValue(of(mockStock))
+      getStock: vi.fn().mockReturnValue(of(mockStock)),
+      getStockCandles: vi.fn().mockReturnValue(of([
+        { time: '2026-11-30T00:00:00Z', open: 148, high: 152, low: 147, close: 150, volume: 1000 }
+      ]))
     };
 
     toastServiceSpy = {
@@ -138,6 +145,7 @@ describe('StockDetails', () => {
         { provide: ForexService, useValue: forexServiceSpy },
         { provide: StockService, useValue: stockServiceSpy },
         { provide: NotificationService, useValue: { notificationEvents$ } },
+        { provide: MarketDataService, useValue: { latestStockTick, latestIndexTick: signal(null) } },
         { provide: ToastService, useValue: toastServiceSpy },
         {
           provide: ActivatedRoute,
@@ -156,6 +164,29 @@ describe('StockDetails', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('should load real candles and update live price and candle on stock tick signal', () => {
+    expect(stockServiceSpy.getStockCandles).toHaveBeenCalledWith('s-1', 'ONE_DAY', 500);
+    expect(component.chartData().length).toBe(1);
+
+    latestStockTick.set({
+      stockId: 's-1',
+      symbol: 'AAPL',
+      exchangeId: 'ex-1',
+      currentPrice: 155,
+      dayVolume: 1500,
+      marketCap: 1550000,
+      candles: {
+        ONE_DAY: { time: '2026-11-30T00:00:00Z', open: 148, high: 155, low: 147, close: 155, volume: 1500 }
+      }
+    });
+    fixture.detectChanges();
+
+    expect(component.stock()?.currentPrice).toBe(155);
+    expect(component.stock()?.dayVolume).toBe(1500);
+    expect(component.chartData()[0].close).toBe(155);
+    expect(stockServiceSpy.getStockCandles).toHaveBeenCalledTimes(1);
   });
 
   it('should compute unlocked available shares from position', () => {

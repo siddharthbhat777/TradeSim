@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal, WritableSignal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
@@ -11,6 +12,7 @@ import { ListingService } from '../../../../services/listing/listing-service';
 import { WalletService } from '../../../../services/wallet/wallet-service';
 import { MarketIndexService } from '../../../../services/market-index/market-index-service';
 import { DataSyncService, SyncEvent } from '../../../../services/data-sync/data-sync-service';
+import { MarketDataService } from '../../../../services/market-data/market-data-service';
 import { UserListResponse } from '../../../../models/user';
 import { CompanyResponse } from '../../../../models/company';
 import { Exchange } from '../../../../models/exchange';
@@ -18,6 +20,7 @@ import { IpoOfferResponse } from '../../../../models/ipo';
 import { ListingRequestResponse } from '../../../../models/listing';
 import { Wallet } from '../../../../models/wallet';
 import { MarketIndex } from '../../../../models/market-index';
+import { IndexTickEvent } from '../../../../models/candle';
 
 class ResizeObserverMock {
   observe = vi.fn();
@@ -30,6 +33,7 @@ describe('Dashboard', () => {
   let fixture: ComponentFixture<Dashboard>;
   let router: Router;
   let syncEvents$: Subject<SyncEvent>;
+  let latestIndexTick: WritableSignal<IndexTickEvent | null>;
 
   const mockUsers: UserListResponse[] = [
     {
@@ -182,6 +186,7 @@ describe('Dashboard', () => {
 
   beforeEach(async () => {
     syncEvents$ = new Subject<SyncEvent>();
+    latestIndexTick = signal<IndexTickEvent | null>(null);
 
     userServiceMock = {
       getAllUsers: vi.fn().mockReturnValue(of(mockUsers))
@@ -202,7 +207,10 @@ describe('Dashboard', () => {
       getPendingMultiCurrencyRequests: vi.fn().mockReturnValue(of(mockWallets))
     };
     marketIndexServiceMock = {
-      getIndicesByExchange: vi.fn().mockReturnValue(of(mockIndices))
+      getIndicesByExchange: vi.fn().mockReturnValue(of(mockIndices)),
+      getIndexCandles: vi.fn().mockReturnValue(of([
+        { time: '2026-11-30T00:00:00Z', open: 5480, high: 5510, low: 5475, close: 5500, volume: 0 }
+      ]))
     };
 
     await TestBed.configureTestingModule({
@@ -216,7 +224,8 @@ describe('Dashboard', () => {
         { provide: ListingService, useValue: listingServiceMock },
         { provide: WalletService, useValue: walletServiceMock },
         { provide: MarketIndexService, useValue: marketIndexServiceMock },
-        { provide: DataSyncService, useValue: { syncEvents$ } }
+        { provide: DataSyncService, useValue: { syncEvents$ } },
+        { provide: MarketDataService, useValue: { latestStockTick: signal(null), latestIndexTick } }
       ]
     }).compileComponents();
 
@@ -239,8 +248,31 @@ describe('Dashboard', () => {
     expect(stats?.pendingApprovals).toBe(3);
   });
 
-  it('should select first exchange by default', () => {
+  it('should select first exchange by default and load real index candles', () => {
     expect(component.selectedExchangeId()).toBe('ex-1');
+    expect(marketIndexServiceMock.getIndexCandles).toHaveBeenCalledWith('idx-1', 'ONE_DAY', 365);
+    expect(component.chartData().length).toBe(1);
+  });
+
+  it('should update chart live when latestIndexTick signal emits', () => {
+    latestIndexTick.set({
+      indexId: 'idx-1',
+      symbol: 'SPX',
+      exchangeId: 'ex-1',
+      currentValue: 5525,
+      change: 50,
+      changePercent: 0.91,
+      dayOpen: 5480,
+      dayHigh: 5525,
+      dayLow: 5475,
+      previousClose: 5475,
+      candles: {
+        ONE_DAY: { time: '2026-11-30T00:00:00Z', open: 5480, high: 5525, low: 5475, close: 5525, volume: 0 }
+      }
+    });
+    fixture.detectChanges();
+
+    expect(component.chartData()[0].close).toBe(5525);
   });
 
   it('should populate pending actions list', () => {

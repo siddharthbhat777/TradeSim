@@ -1,9 +1,10 @@
 package com.siddharth.tradesim_backend.stock.service;
 
+import com.siddharth.tradesim_backend.candle.service.CandleService;
+import com.siddharth.tradesim_backend.exchange.ExchangeService;
 import com.siddharth.tradesim_backend.market_index.MarketIndexService;
 import com.siddharth.tradesim_backend.order.orderbook.OrderBookEntry;
 import com.siddharth.tradesim_backend.order.orderbook.OrderBookManager;
-import com.siddharth.tradesim_backend.exchange.ExchangeService;
 import com.siddharth.tradesim_backend.stock.StockException;
 import com.siddharth.tradesim_backend.stock.StockRepository;
 import com.siddharth.tradesim_backend.stock.model.Stock;
@@ -25,6 +26,7 @@ public class MarketStateService {
     private final OrderBookManager orderBookManager;
     private final ExchangeService exchangeService;
     private final MarketIndexService marketIndexService;
+    private final CandleService candleService;
 
     @Transactional
     public void recordTrade(UUID stockId, BigDecimal executionPrice, int quantity) {
@@ -53,6 +55,7 @@ public class MarketStateService {
         stock.setTotalVolume((stock.getTotalVolume() == null ? 0 : stock.getTotalVolume()) + quantity);
         stockRepository.save(stock);
 
+        candleService.recordStockTrade(stock, executionPrice, quantity);
         marketIndexService.updateIndicesForStock(stockId);
     }
 

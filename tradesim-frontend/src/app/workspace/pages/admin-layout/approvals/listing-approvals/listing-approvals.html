@@ -77,7 +77,8 @@
                             </svg>
                         </button>
                     </div>
-                    <div class="cap-table-cell font-medium">{{ userMap().get(entry.userId) || 'Unknown User' }}</div>
+                    <div class="cap-table-cell font-medium">{{ entry.fullName || userMap().get(entry.userId) || 'Unknown
+                        User' }}</div>
                     <div class="cap-table-cell text-right font-mono">{{ entry.quantity }}</div>
                     }
                 </div>

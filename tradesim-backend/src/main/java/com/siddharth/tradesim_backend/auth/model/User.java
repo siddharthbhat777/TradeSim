@@ -61,6 +61,10 @@ public class User extends AuditableEntity {
     @Builder.Default
     private BigDecimal bankBalance = BigDecimal.ZERO;
 
+    @Column(name = "is_bot", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean bot = false;
+
     @Column(length = 6)
     private String passwordResetOtp;
 

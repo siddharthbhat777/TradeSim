@@ -1,6 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, OnDestroy, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { Card } from '../../../../shared/components/card/card';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
@@ -17,14 +16,13 @@ import { MarketIndices } from './market-indices/market-indices';
 import { ForexAndFees } from './forex-and-fees/forex-and-fees';
 
 export type MarketTab = 'Stocks' | 'Indices' | 'Forex';
+type ClockMap = Map<string, ExchangeMarketClock>;
+type ConstituentMap = Map<string, MarketIndexConstituent[]>;
 
 @Component({
   selector: 'app-market',
-  standalone: true,
   imports: [
-    CommonModule,
     FormsModule,
-    ReactiveFormsModule,
     Card,
     SegmentedControl,
     ExchangeSlate,
@@ -36,19 +34,20 @@ export type MarketTab = 'Stocks' | 'Indices' | 'Forex';
   styleUrl: './market.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Market implements OnInit, OnDestroy {
+export class Market implements OnInit {
   private readonly exchangeService = inject(ExchangeService);
   private readonly stockService = inject(StockService);
   private readonly marketIndexService = inject(MarketIndexService);
   private readonly forexService = inject(ForexService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isLoading = signal(true);
   readonly exchanges = signal<Exchange[]>([]);
   readonly selectedExchangeId = signal<string | null>(null);
-  readonly clocks = signal<Map<string, ExchangeMarketClock>>(new Map());
+  readonly clocks = signal<ClockMap>(new Map());
   readonly stocks = signal<Stock[]>([]);
   readonly indices = signal<MarketIndex[]>([]);
-  readonly constituents = signal<Map<string, MarketIndexConstituent[]>>(new Map());
+  readonly constituents = signal<ConstituentMap>(new Map());
   readonly currencies = signal<string[]>([]);
   readonly activeTab = signal<MarketTab>('Stocks');
 
@@ -75,18 +74,11 @@ export class Market implements OnInit, OnDestroy {
     return this.indices().filter(i => i.exchangeId === id);
   });
 
-  private clockTimer: any;
-
   ngOnInit(): void {
     this.forexService.loadCountries();
     this.loadData();
-    this.clockTimer = setInterval(() => this.tickClocks(), 1000);
-  }
-
-  ngOnDestroy(): void {
-    if (this.clockTimer) {
-      clearInterval(this.clockTimer);
-    }
+    const timer = setInterval(() => this.tickClocks(), 1000);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
   }
 
   onExchangeSelect(val: string | null): void {
@@ -136,7 +128,7 @@ export class Market implements OnInit, OnDestroy {
   private loadMarketClock(exchangeId: string): void {
     this.exchangeService.getMarketClock(exchangeId).subscribe({
       next: (clock) => {
-        const currentMap = new Map(this.clocks());
+        const currentMap: ClockMap = new Map(this.clocks());
         currentMap.set(exchangeId, clock);
         this.clocks.set(currentMap);
       }
@@ -146,7 +138,7 @@ export class Market implements OnInit, OnDestroy {
   loadConstituents(indexId: string): void {
     this.marketIndexService.getConstituents(indexId).subscribe({
       next: (data) => {
-        const currentMap = new Map(this.constituents());
+        const currentMap: ConstituentMap = new Map(this.constituents());
         currentMap.set(indexId, data);
         this.constituents.set(currentMap);
       }
@@ -156,7 +148,7 @@ export class Market implements OnInit, OnDestroy {
   private tickClocks(): void {
     const currentMap = this.clocks();
     if (currentMap.size === 0) return;
-    const newMap = new Map<string, ExchangeMarketClock>();
+    const newMap: ClockMap = new Map();
     currentMap.forEach((clock, id) => {
       if (!clock || !clock.localTime) {
         newMap.set(id, clock);

@@ -89,11 +89,11 @@
             </ng-template>
 
             <ng-template tableCell="userName" let-row="row">
-                <span class="font-medium">{{ userMap().get(row.userId)?.fullName || 'Unknown' }}</span>
+                <span class="font-medium">{{ row.fullName || userMap().get(row.userId)?.fullName || 'Unknown' }}</span>
             </ng-template>
 
             <ng-template tableCell="email" let-row="row">
-                <span class="text-muted">{{ userMap().get(row.userId)?.email || 'Unknown' }}</span>
+                <span class="text-muted">{{ row.email || userMap().get(row.userId)?.email || 'Unknown' }}</span>
             </ng-template>
 
             <ng-template tableCell="assignmentRole" let-val>

@@ -96,8 +96,26 @@ describe('IpoApprovals', () => {
     fixture.detectChanges();
   });
 
-  it('should create', () => {
+  it('should create and compute badge counts for sub-tabs', () => {
     expect(component).toBeTruthy();
+    expect(component.activeTab()).toBe('PENDING');
+    expect(component.tabOptions()).toEqual([
+      { label: 'Pending Review', value: 'PENDING', badgeCount: 1 },
+      { label: 'Ready for Allotment', value: 'READY', badgeCount: 1 }
+    ]);
+  });
+
+  it('should automatically select READY tab when pending is empty and ready has items', () => {
+    const emptyPendingFixture = TestBed.createComponent(IpoApprovals);
+    const emptyPendingComponent = emptyPendingFixture.componentInstance;
+
+    emptyPendingFixture.componentRef.setInput('pendingData', []);
+    emptyPendingFixture.componentRef.setInput('readyData', [{ ...mockIpo, status: 'SUBSCRIPTION_OPEN', id: 'ipo-2' }]);
+    emptyPendingFixture.componentRef.setInput('isLoading', false);
+
+    emptyPendingFixture.detectChanges();
+
+    expect(emptyPendingComponent.activeTab()).toBe('READY');
   });
 
   it('should emit readyTabSelected only when switching to READY tab', () => {

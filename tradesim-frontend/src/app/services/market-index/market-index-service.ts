@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environment/environment';
 import { MarketIndex, MarketIndexConstituent } from '../../models/market-index';
+import { CandleInterval, CandleResponse } from '../../models/candle';
 import { skipInterceptors } from '../../shared/utils/http-context';
 
 @Injectable({
@@ -26,6 +27,17 @@ export class MarketIndexService {
 
   getConstituents(indexId: string): Observable<MarketIndexConstituent[]> {
     return this.http.get<MarketIndexConstituent[]>(`${this.apiUrl}/${indexId}/constituents`, {
+      context: skipInterceptors({ loader: true })
+    });
+  }
+
+  getIndexCandles(indexId: string, interval: CandleInterval = 'ONE_DAY', limit = 200): Observable<CandleResponse[]> {
+    const params = new HttpParams()
+      .set('interval', interval)
+      .set('limit', limit);
+
+    return this.http.get<CandleResponse[]>(`${this.apiUrl}/${indexId}/candles`, {
+      params,
       context: skipInterceptors({ loader: true })
     });
   }

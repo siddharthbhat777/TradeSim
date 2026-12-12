@@ -1,9 +1,10 @@
 package com.siddharth.tradesim_backend.company.service;
 
-import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
 import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.model.User;
+import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.bot.service.VisibilityFilterService;
 import com.siddharth.tradesim_backend.company.CompanyException;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentRole;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
@@ -12,8 +13,8 @@ import com.siddharth.tradesim_backend.company.model.CompanyRepresentativeAssignm
 import com.siddharth.tradesim_backend.company.model.dto.CompanyRepresentativeAssignmentResponse;
 import com.siddharth.tradesim_backend.company.model.dto.EligibleRepresentativeResponse;
 import com.siddharth.tradesim_backend.company.model.dto.PrimaryContactTransferResponse;
-import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepository;
+import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
 import com.siddharth.tradesim_backend.notification.NotificationService;
 import com.siddharth.tradesim_backend.notification.enums.NotificationType;
 import com.siddharth.tradesim_backend.user.UserException;
@@ -33,6 +34,7 @@ public class CompanyRepresentativeAssignmentService {
     private final CompanyRepository companyRepository;
     private final AuthRepository authRepository;
     private final NotificationService notificationService;
+    private final VisibilityFilterService visibilityFilterService;
 
     @Transactional
     public CompanyRepresentativeAssignmentResponse assignRepresentative(UUID companyId, UUID targetUserId, UUID actingUserId) {
@@ -94,6 +96,7 @@ public class CompanyRepresentativeAssignmentService {
     public List<EligibleRepresentativeResponse> fetchEligibleRepresentatives() {
         return authRepository.findAll().stream()
                 .filter(user -> user.getRole() == Role.COMPANY_REPRESENTATIVE)
+                .filter(user -> visibilityFilterService == null || visibilityFilterService.isUserVisible(user))
                 .map(user -> new EligibleRepresentativeResponse(
                         user.getId(),
                         user.getFullName(),

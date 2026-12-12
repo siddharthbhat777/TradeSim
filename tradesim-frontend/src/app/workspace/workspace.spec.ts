@@ -9,6 +9,7 @@ import { UserService } from '../services/user/user-service';
 import { CompanyService } from '../services/company/company-service';
 import { DataSyncService } from '../services/data-sync/data-sync-service';
 import { NotificationService } from '../services/notification/notification-service';
+import { MarketDataService } from '../services/market-data/market-data-service';
 import { DialogService } from '../shared/components/dialog/dialog.service';
 import { Role } from '../constants/auth';
 import { AppNotification } from '../models/notification';
@@ -21,6 +22,7 @@ describe('Workspace', () => {
   let companyServiceMock: any;
   let dataSyncServiceMock: any;
   let notificationServiceMock: any;
+  let marketDataServiceMock: any;
   let dialogServiceMock: any;
   let notificationEvents$: Subject<AppNotification>;
   let router: Router;
@@ -90,6 +92,13 @@ describe('Workspace', () => {
       triggerEvent: vi.fn()
     };
 
+    marketDataServiceMock = {
+      latestStockTick: signal(null),
+      latestIndexTick: signal(null),
+      connect: vi.fn(),
+      disconnect: vi.fn()
+    };
+
     dialogServiceMock = {
       open: vi.fn().mockImplementation((config: any) => {
         if (config.onPrimary) config.onPrimary();
@@ -111,6 +120,7 @@ describe('Workspace', () => {
         { provide: CompanyService, useValue: companyServiceMock },
         { provide: DataSyncService, useValue: dataSyncServiceMock },
         { provide: NotificationService, useValue: notificationServiceMock },
+        { provide: MarketDataService, useValue: marketDataServiceMock },
         { provide: DialogService, useValue: dialogServiceMock }
       ]
     }).compileComponents();
@@ -131,9 +141,10 @@ describe('Workspace', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should load profile, assigned companies, and connect notifications on init', () => {
+  it('should load profile, assigned companies, and connect sockets on init', () => {
     fixture.detectChanges();
 
+    expect(marketDataServiceMock.connect).toHaveBeenCalled();
     expect(userServiceMock.getProfile).toHaveBeenCalled();
     expect(companyServiceMock.getAssignedCompanies).toHaveBeenCalled();
     expect(notificationServiceMock.connect).toHaveBeenCalled();

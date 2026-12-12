@@ -1,0 +1,222 @@
+[
+  {
+    "name": "Deccan Aero Systems Ltd",
+    "code": "DECAERO",
+    "symbol": "DECAERO",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "INDUSTRIALS",
+    "minReferencePrice": 420,
+    "maxReferencePrice": 680,
+    "totalShares": 1200000
+  },
+  {
+    "name": "Kaveri FinServe Ltd",
+    "code": "KAVFIN",
+    "symbol": "KAVFIN",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "FINANCE",
+    "minReferencePrice": 310,
+    "maxReferencePrice": 540,
+    "totalShares": 1500000
+  },
+  {
+    "name": "Indus Renewables Ltd",
+    "code": "INDUSRN",
+    "symbol": "INDUSRN",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "ENERGY",
+    "minReferencePrice": 180,
+    "maxReferencePrice": 360,
+    "totalShares": 2000000
+  },
+  {
+    "name": "Sahyadri BioPharma Ltd",
+    "code": "SAHPHRM",
+    "symbol": "SAHPHRM",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "HEALTHCARE",
+    "minReferencePrice": 550,
+    "maxReferencePrice": 890,
+    "totalShares": 900000
+  },
+  {
+    "name": "Narmada CloudTech Ltd",
+    "code": "NARMCLD",
+    "symbol": "NARMCLD",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "TECHNOLOGY",
+    "minReferencePrice": 620,
+    "maxReferencePrice": 1150,
+    "totalShares": 1100000
+  },
+  {
+    "name": "Malabar Consumer Foods Ltd",
+    "code": "MALFOOD",
+    "symbol": "MALFOOD",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "CONSUMER_GOODS",
+    "minReferencePrice": 240,
+    "maxReferencePrice": 450,
+    "totalShares": 1600000
+  },
+  {
+    "name": "Vindhya Telecom Networks Ltd",
+    "code": "VINDTEL",
+    "symbol": "VINDTEL",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "TELECOM",
+    "minReferencePrice": 150,
+    "maxReferencePrice": 290,
+    "totalShares": 2500000
+  },
+  {
+    "name": "Konkan Urban Estates Ltd",
+    "code": "KONKEST",
+    "symbol": "KONKEST",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "REAL_ESTATE",
+    "minReferencePrice": 290,
+    "maxReferencePrice": 520,
+    "totalShares": 1300000
+  },
+  {
+    "name": "Godavari Power Grid Ltd",
+    "code": "GODAPWR",
+    "symbol": "GODAPWR",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "UTILITIES",
+    "minReferencePrice": 170,
+    "maxReferencePrice": 310,
+    "totalShares": 2200000
+  },
+  {
+    "name": "Chola Media Studios Ltd",
+    "code": "CHOLMED",
+    "symbol": "CHOLMED",
+    "country": "IN",
+    "exchangeCode": "NSE",
+    "sector": "ENTERTAINMENT",
+    "minReferencePrice": 210,
+    "maxReferencePrice": 410,
+    "totalShares": 1400000
+  },
+  {
+    "name": "Veloce Robotics Inc",
+    "code": "VLRB",
+    "symbol": "VLRB",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "TECHNOLOGY",
+    "minReferencePrice": 68,
+    "maxReferencePrice": 145,
+    "totalShares": 1800000
+  },
+  {
+    "name": "Helios BioTherapeutics Inc",
+    "code": "HLBT",
+    "symbol": "HLBT",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "HEALTHCARE",
+    "minReferencePrice": 42,
+    "maxReferencePrice": 96,
+    "totalShares": 1500000
+  },
+  {
+    "name": "Stratos Cloud Systems Inc",
+    "code": "STRC",
+    "symbol": "STRC",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "TECHNOLOGY",
+    "minReferencePrice": 85,
+    "maxReferencePrice": 190,
+    "totalShares": 1600000
+  },
+  {
+    "name": "Aegis Grid Energy Corp",
+    "code": "AGPW",
+    "symbol": "AGPW",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "ENERGY",
+    "minReferencePrice": 36,
+    "maxReferencePrice": 78,
+    "totalShares": 2100000
+  },
+  {
+    "name": "Meridian Digital Bank Corp",
+    "code": "MRDB",
+    "symbol": "MRDB",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "FINANCE",
+    "minReferencePrice": 48,
+    "maxReferencePrice": 112,
+    "totalShares": 1700000
+  },
+  {
+    "name": "Cascade Autonomous Logistics",
+    "code": "CSAL",
+    "symbol": "CSAL",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "INDUSTRIALS",
+    "minReferencePrice": 52,
+    "maxReferencePrice": 118,
+    "totalShares": 1400000
+  },
+  {
+    "name": "Solstice Interactive Media",
+    "code": "SLIM",
+    "symbol": "SLIM",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "ENTERTAINMENT",
+    "minReferencePrice": 34,
+    "maxReferencePrice": 84,
+    "totalShares": 1900000
+  },
+  {
+    "name": "Northstar Fiber Telecom Inc",
+    "code": "NSFT",
+    "symbol": "NSFT",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "TELECOM",
+    "minReferencePrice": 28,
+    "maxReferencePrice": 64,
+    "totalShares": 2400000
+  },
+  {
+    "name": "Veridian Organic Brands Inc",
+    "code": "VOBR",
+    "symbol": "VOBR",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "CONSUMER_GOODS",
+    "minReferencePrice": 31,
+    "maxReferencePrice": 72,
+    "totalShares": 1750000
+  },
+  {
+    "name": "Pacific Metro Properties Inc",
+    "code": "PMPR",
+    "symbol": "PMPR",
+    "country": "US",
+    "exchangeCode": "NASDAQ",
+    "sector": "REAL_ESTATE",
+    "minReferencePrice": 44,
+    "maxReferencePrice": 92,
+    "totalShares": 1550000
+  }
+]

@@ -24,7 +24,9 @@ public class NotificationService {
 
     @Transactional
     public void notifyUser(UUID userId, String message, String referenceId, NotificationType type, String actionUrl) {
-        authRepository.findById(userId).ifPresent(user -> sendNotification(user, message, referenceId, type, actionUrl));
+        authRepository.findById(userId)
+                .filter(user -> !user.isBot())
+                .ifPresent(user -> sendNotification(user, message, referenceId, type, actionUrl));
     }
 
     public void publishAdminSync(String type) {

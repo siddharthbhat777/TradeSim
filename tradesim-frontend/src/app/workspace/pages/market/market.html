@@ -34,6 +34,15 @@
     </header>
 
     <section class="market-chart">
+        @if (selectedIndexId()) {
+        <div class="chart-toolbar">
+            <span class="chart-toolbar-label">Index Interval</span>
+            <app-segmented-control [options]="intervalOptions" [(ngModel)]="selectedInterval" size="small"
+                [required]="true" [enableDropdownOnMobile]="false">
+            </app-segmented-control>
+        </div>
+        }
+
         @if (indexChartData().length > 0) {
         <div class="chart-container">
             <app-candlestick-chart [data]="indexChartData()" width="100%" [height]="350"
@@ -42,8 +51,8 @@
         } @else {
         <app-card>
             <div class="chart-placeholder">
-                <app-empty-state text="Chart Data Unavailable"
-                    subtext="Historical candlestick data is not yet supported by the exchange API.">
+                <app-empty-state text="Awaiting Index Activity"
+                    subtext="Initialize this index and execute trades on its constituent stocks to populate candlestick history.">
                     <svg icon xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M3 3v18h18" />

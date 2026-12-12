@@ -26,6 +26,24 @@
 
   &__chart-card {
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__chart-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  &__chart-empty {
+    height: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   &__stats-grid {
@@ -37,6 +55,14 @@
       gap: 16px;
     }
   }
+}
+
+.chart-toolbar-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
 }
 
 .stat-label {

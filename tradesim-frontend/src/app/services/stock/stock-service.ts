@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environment/environment';
 import { skipInterceptors } from '../../shared/utils/http-context';
 import { Stock } from '../../models/stock';
+import { CandleInterval, CandleResponse } from '../../models/candle';
 
 @Injectable({
   providedIn: 'root'
@@ -25,6 +26,17 @@ export class StockService {
 
   getStock(id: string) {
     return this.http.get<Stock>(`${this.stocksURL}/${id}`, {
+      context: skipInterceptors({ loader: true })
+    });
+  }
+
+  getStockCandles(stockId: string, interval: CandleInterval = 'ONE_DAY', limit = 200) {
+    const params = new HttpParams()
+      .set('interval', interval)
+      .set('limit', limit);
+
+    return this.http.get<CandleResponse[]>(`${this.stocksURL}/${stockId}/candles`, {
+      params,
       context: skipInterceptors({ loader: true })
     });
   }

@@ -193,6 +193,15 @@ public class OrderService {
 
     @Transactional
     public OrderResponse createOrder(UUID userId, @Valid OrderRequest request) {
+        return createOrderInternal(userId, request, false);
+    }
+
+    @Transactional
+    public OrderResponse createBotOrder(UUID userId, @Valid OrderRequest request, boolean bypassMarketHours) {
+        return createOrderInternal(userId, request, bypassMarketHours);
+    }
+
+    private OrderResponse createOrderInternal(UUID userId, @Valid OrderRequest request, boolean bypassMarketHours) {
         User user = authRepository.findById(userId).orElseThrow(() -> UserException.notFound("User not found"));
 
         if (user.getAccountStatus() != AccountStatus.ACTIVE) {
@@ -201,7 +210,11 @@ public class OrderService {
 
         Stock stock = stockRepository.findById(request.stockId()).orElseThrow(() -> StockException.notFound("Stock not found"));
 
-        exchangeService.assertTradingAllowed(stock.getExchangeId());
+        if (bypassMarketHours) {
+            exchangeService.assertExchangeActive(stock.getExchangeId());
+        } else {
+            exchangeService.assertTradingAllowed(stock.getExchangeId());
+        }
 
         if (stock.getStatus() != StockStatus.ACTIVE) {
             throw StockException.conflict("Stock is not active");
@@ -267,7 +280,9 @@ public class OrderService {
             orderBookLock.unlock();
         }
 
-        riskService.checkLiquidation(userId);
+        if (!user.isBot()) {
+            riskService.checkLiquidation(userId);
+        }
         orderRepository.save(order);
 
         return new OrderResponse(
