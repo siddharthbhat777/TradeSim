@@ -8,7 +8,7 @@ import { Exchange, ExchangeMarketClock } from '../../models/exchange';
   providedIn: 'root'
 })
 export class ExchangeService {
-  private http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
   private readonly exchangeURL = `${environment.apiBaseURL}/exchanges`;
 
   getExchanges() {
@@ -30,7 +30,9 @@ export class ExchangeService {
   }
 
   getMarketClock(exchangeId: string) {
-    return this.http.get<ExchangeMarketClock>(`${this.exchangeURL}/${exchangeId}/market-clock`);
+    return this.http.get<ExchangeMarketClock>(`${this.exchangeURL}/${exchangeId}/market-clock`, {
+      context: skipInterceptors({ loader: true })
+    });
   }
 
   changeStatus(exchangeId: string, status: string) {

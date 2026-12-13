@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { Card } from '../../../../../shared/components/card/card';
 import { Dropdown, DropdownOption } from '../../../../../shared/components/dropdown/dropdown';
 import { Button } from '../../../../../shared/components/button/button';
@@ -13,10 +13,11 @@ import { ExchangeService } from '../../../../../services/exchange/exchange-servi
 import { ForexService } from '../../../../../services/forex/forex-service';
 import { Exchange, ExchangeMarketClock } from '../../../../../models/exchange';
 
+type ClockMap = Map<string, ExchangeMarketClock>;
+
 @Component({
   selector: 'app-exchange-slate',
   imports: [
-    CommonModule,
     FormsModule,
     ReactiveFormsModule,
     Card,
@@ -31,19 +32,22 @@ import { Exchange, ExchangeMarketClock } from '../../../../../models/exchange';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ExchangeSlate {
-  exchanges = input.required<Exchange[]>();
-  selectedExchangeId = input.required<string | null>();
-  clocks = input.required<Map<string, ExchangeMarketClock>>();
-  stocksCount = input.required<number>();
-  indicesCount = input.required<number>();
+  readonly exchanges = input.required<Exchange[]>();
+  readonly selectedExchangeId = input.required<string | null>();
+  readonly clocks = input.required<ClockMap>();
+  readonly stocksCount = input.required<number>();
+  readonly indicesCount = input.required<number>();
 
-  exchangeChange = output<string | null>();
-  exchangeCreated = output<Exchange>();
+  readonly exchangeChange = output<string | null>();
+  readonly exchangeCreated = output<Exchange>();
 
   private readonly fb = inject(FormBuilder);
   private readonly exchangeService = inject(ExchangeService);
   private readonly forexService = inject(ForexService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private countryDefaultsSub?: Subscription;
 
   readonly showCreateModal = signal(false);
   readonly isCreating = signal(false);
@@ -62,20 +66,20 @@ export class ExchangeSlate {
     marketCloseTime: ['15:30:00', [Validators.required, Validators.pattern(/^([01]\d|2[0-3]):([0-5]\d):([0-5]\d)$/)]]
   });
 
-  readonly exchangeOptions = computed<DropdownOption<string>[]>(() => {
-    return this.exchanges().map(e => ({ label: `${e.name} (${e.code})`, value: e.id }));
-  });
+  readonly exchangeOptions = computed<DropdownOption<string>[]>(() =>
+    this.exchanges().map(exchange => ({ label: `${exchange.name} (${exchange.code})`, value: exchange.id }))
+  );
 
-  readonly countryOptions = computed<DropdownOption<string>[]>(() => {
-    return this.forexService.countries().map(c => ({
-      label: `${c.name} (${c.code})`,
-      value: c.code
-    }));
-  });
+  readonly countryOptions = computed<DropdownOption<string>[]>(() =>
+    this.forexService.countries().map(country => ({
+      label: `${country.name} (${country.code})`,
+      value: country.code
+    }))
+  );
 
   readonly currentExchange = computed(() => {
     const id = this.selectedExchangeId();
-    return this.exchanges().find(e => e.id === id) ?? null;
+    return this.exchanges().find(exchange => exchange.id === id) ?? null;
   });
 
   readonly currentExchangeClock = computed(() => {
@@ -85,11 +89,14 @@ export class ExchangeSlate {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.countryDefaultsSub?.unsubscribe());
+
     this.createForm.controls.countryCode.valueChanges.pipe(takeUntilDestroyed()).subscribe(countryCode => {
       if (this.showCreateModal()) {
         if (countryCode) {
           this.fetchCountryDefaults(countryCode);
         } else {
+          this.countryDefaultsSub?.unsubscribe();
           this.dynamicCurrencyOptions.set([]);
           this.dynamicTimezoneOptions.set([]);
           this.createForm.patchValue({ currency: '', timezone: '' });
@@ -105,6 +112,7 @@ export class ExchangeSlate {
   }
 
   openCreateModal(): void {
+    this.countryDefaultsSub?.unsubscribe();
     this.createForm.enable();
     this.createForm.reset({
       name: '',
@@ -121,45 +129,47 @@ export class ExchangeSlate {
   }
 
   closeCreateModal(): void {
+    this.countryDefaultsSub?.unsubscribe();
     this.showCreateModal.set(false);
   }
 
   private fetchCountryDefaults(countryCode: string): void {
+    this.countryDefaultsSub?.unsubscribe();
     this.isLoadingDefaults.set(true);
     this.createForm.patchValue({ currency: '', timezone: '' });
     this.createForm.controls.currency.enable();
     this.createForm.controls.timezone.enable();
 
-    this.forexService.getCurrencyForCountry(countryCode).subscribe({
+    this.countryDefaultsSub = this.forexService.getCurrencyForCountry(countryCode).subscribe({
       next: (res) => {
-        let parsed: any;
+        let parsed: { currency?: string; timezones?: string[] };
         try {
           parsed = typeof res === 'string' ? JSON.parse(res) : res;
-        } catch (e) {
-          parsed = { currency: res, timezones: ['UTC'] };
+        } catch {
+          parsed = { currency: typeof res === 'string' ? res : undefined, timezones: ['UTC'] };
         }
 
-        const curOptions = parsed.currency
+        const currencyOptions = parsed.currency
           ? [{ label: parsed.currency, value: parsed.currency }]
           : [];
 
-        const tzOptions = (parsed.timezones || []).map((t: string) => ({ label: t, value: t }));
+        const timezoneOptions = (parsed.timezones ?? []).map(tz => ({ label: tz, value: tz }));
 
-        this.dynamicCurrencyOptions.set(curOptions);
-        this.dynamicTimezoneOptions.set(tzOptions);
+        this.dynamicCurrencyOptions.set(currencyOptions);
+        this.dynamicTimezoneOptions.set(timezoneOptions);
 
-        const patch: any = {};
+        const patch: { currency?: string; timezone?: string } = {};
 
-        if (curOptions.length > 0) {
-          patch.currency = curOptions[0].value;
-          if (curOptions.length === 1) {
+        if (currencyOptions.length > 0) {
+          patch.currency = currencyOptions[0].value;
+          if (currencyOptions.length === 1) {
             this.createForm.controls.currency.disable();
           }
         }
 
-        if (tzOptions.length > 0) {
-          patch.timezone = tzOptions[0].value;
-          if (tzOptions.length === 1) {
+        if (timezoneOptions.length > 0) {
+          patch.timezone = timezoneOptions[0].value;
+          if (timezoneOptions.length === 1) {
             this.createForm.controls.timezone.disable();
           }
         }
@@ -181,18 +191,18 @@ export class ExchangeSlate {
 
   onTimeInput(event: Event, controlName: 'marketOpenTime' | 'marketCloseTime'): void {
     const input = event.target as HTMLInputElement;
-    let val = input.value.replace(/[^0-9]/g, '');
+    let digits = input.value.replace(/[^0-9]/g, '');
 
-    if (val.length > 6) {
-      val = val.substring(0, 6);
+    if (digits.length > 6) {
+      digits = digits.substring(0, 6);
     }
 
     let formatted = '';
-    for (let i = 0; i < val.length; i++) {
+    for (let i = 0; i < digits.length; i++) {
       if (i === 2 || i === 4) {
         formatted += ':';
       }
-      formatted += val[i];
+      formatted += digits[i];
     }
 
     this.createForm.controls[controlName].setValue(formatted);
@@ -213,8 +223,8 @@ export class ExchangeSlate {
     payload.currency = payload.currency.toUpperCase();
 
     this.exchangeService.createExchange(payload).subscribe({
-      next: (newEx) => {
-        this.exchangeCreated.emit(newEx);
+      next: (createdExchange) => {
+        this.exchangeCreated.emit(createdExchange);
         this.isCreating.set(false);
         this.showCreateModal.set(false);
         this.toastService.success('Exchange created successfully.');

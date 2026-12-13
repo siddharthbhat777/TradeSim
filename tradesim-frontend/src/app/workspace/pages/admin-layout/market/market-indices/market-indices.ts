@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../../../../shared/components/card/card';
@@ -19,11 +18,11 @@ import { MarketIndex, MarketIndexConstituent } from '../../../../../models/marke
 import { Stock } from '../../../../../models/stock';
 import { Exchange } from '../../../../../models/exchange';
 
+type ConstituentMap = Map<string, MarketIndexConstituent[]>;
+
 @Component({
   selector: 'app-market-indices',
-  standalone: true,
   imports: [
-    CommonModule,
     ReactiveFormsModule,
     FormsModule,
     Card,
@@ -44,16 +43,16 @@ import { Exchange } from '../../../../../models/exchange';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MarketIndices {
-  indices = input.required<MarketIndex[]>();
-  stocks = input.required<Stock[]>();
-  exchanges = input.required<Exchange[]>();
-  selectedExchangeId = input.required<string | null>();
-  fallbackCurrency = input.required<string>();
-  constituents = input.required<Map<string, MarketIndexConstituent[]>>();
+  readonly indices = input.required<MarketIndex[]>();
+  readonly stocks = input.required<Stock[]>();
+  readonly exchanges = input.required<Exchange[]>();
+  readonly selectedExchangeId = input.required<string | null>();
+  readonly fallbackCurrency = input.required<string>();
+  readonly constituents = input.required<ConstituentMap>();
 
-  indexCreated = output<MarketIndex>();
-  indexInitialized = output<MarketIndex>();
-  reloadConstituents = output<string>();
+  readonly indexCreated = output<MarketIndex>();
+  readonly indexInitialized = output<MarketIndex>();
+  readonly reloadConstituents = output<string>();
 
   private readonly fb = inject(FormBuilder);
   private readonly marketIndexService = inject(MarketIndexService);
@@ -81,33 +80,30 @@ export class MarketIndices {
   });
 
   readonly filteredIndices = computed(() => {
-    let data = this.indices();
     const query = this.indexSearchQuery().toLowerCase().trim();
-    if (query) {
-      data = data.filter(i =>
-        i.name.toLowerCase().includes(query) ||
-        i.symbol.toLowerCase().includes(query)
-      );
-    }
-    return data;
+    if (!query) return this.indices();
+    return this.indices().filter(index =>
+      index.name.toLowerCase().includes(query) ||
+      index.symbol.toLowerCase().includes(query)
+    );
   });
 
-  readonly exchangeOptionsOnly = computed<DropdownOption<string>[]>(() => {
-    return this.exchanges().map(e => ({ label: e.name, value: e.id }));
-  });
+  readonly exchangeOptionsOnly = computed<DropdownOption<string>[]>(() =>
+    this.exchanges().map(exchange => ({ label: exchange.name, value: exchange.id }))
+  );
 
   readonly availableStocksOptions = computed<DropdownOption<string>[]>(() => {
     const indexId = this.activeTargetIndexId();
     if (!indexId) return [];
-    const index = this.indices().find(i => i.id === indexId);
-    if (!index) return [];
+    const targetIndex = this.indices().find(index => index.id === indexId);
+    if (!targetIndex) return [];
 
-    const existingConstituents = this.constituents().get(indexId) || [];
-    const existingStockIds = new Set(existingConstituents.map(c => c.stockId));
+    const existingConstituents = this.constituents().get(indexId) ?? [];
+    const existingStockIds = new Set(existingConstituents.map(constituent => constituent.stockId));
 
     return this.stocks()
-      .filter(s => s.exchangeId === index.exchangeId && !existingStockIds.has(s.id))
-      .map(s => ({ label: `${s.symbol} - ${s.companyName}`, value: s.id }));
+      .filter(stock => stock.exchangeId === targetIndex.exchangeId && !existingStockIds.has(stock.id))
+      .map(stock => ({ label: `${stock.symbol} - ${stock.companyName}`, value: stock.id }));
   });
 
   readonly indexColumns = signal<TableColumn<MarketIndex>[]>([

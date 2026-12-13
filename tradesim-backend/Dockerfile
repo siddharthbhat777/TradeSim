@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25-jre-alpine-3.23
+FROM bellsoft/hardened-liberica-runtime-container:jre-25-nonroot-musl
 
 WORKDIR /app
 

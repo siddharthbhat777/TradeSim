@@ -2,23 +2,31 @@ services:
   postgres:
     image: postgres:17
     container_name: tradesim-postgres
+    restart: unless-stopped
     env_file:
       - ../ENVs/database.env
     ports:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   backend:
     build:
       context: ./tradesim-backend
     container_name: tradesim-backend
+    restart: unless-stopped
     env_file:
       - ../ENVs/backend-prod.env
     ports:
       - "8080:8080"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:

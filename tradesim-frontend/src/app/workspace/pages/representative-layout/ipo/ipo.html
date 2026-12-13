@@ -20,7 +20,7 @@
     @if (!isApplying()) {
     <div class="tabs-row">
         <app-segmented-control [options]="tabOptions" [ngModel]="activeTab()" (ngModelChange)="activeTab.set($event)"
-            required>
+            [required]="true">
         </app-segmented-control>
     </div>
 
@@ -52,19 +52,19 @@
                 <div class="ipo-metrics mt-3">
                     <div class="metric">
                         <span class="metric-label">Issue Price</span>
-                        <span class="metric-value">{{ ipo.issuePrice }} {{ ipo.currency }}</span>
+                        <span class="metric-value">{{ ipo.issuePrice | number:'1.2-2' }} {{ ipo.currency }}</span>
                     </div>
                     <div class="metric">
                         <span class="metric-label">Shares per Allottee</span>
-                        <span class="metric-value">{{ ipo.sharesPerAllottee }}</span>
+                        <span class="metric-value">{{ ipo.sharesPerAllottee | number }}</span>
                     </div>
                     <div class="metric">
                         <span class="metric-label">Max Allottees</span>
-                        <span class="metric-value">{{ ipo.maxAllottees }}</span>
+                        <span class="metric-value">{{ ipo.maxAllottees | number }}</span>
                     </div>
                     <div class="metric">
                         <span class="metric-label">Total Offered</span>
-                        <span class="metric-value">{{ ipo.totalSharesOffered }}</span>
+                        <span class="metric-value">{{ ipo.totalSharesOffered | number }}</span>
                     </div>
                     <div class="metric">
                         <span class="metric-label">Subscription Opens</span>
@@ -137,7 +137,7 @@
                             <span class="label">Subscriber ID</span>
                             <div class="id-cell-wrapper" style="margin-top: -2px;">
                                 <span class="value font-mono">{{ row.userId | slice:0:8 }}...</span>
-                                <button class="copy-btn copy-btn--small"
+                                <button type="button" class="copy-btn copy-btn--small"
                                     (click)="copyId(row.userId); $event.stopPropagation()" aria-label="Copy ID">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                         stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -199,8 +199,8 @@
                 <div class="reason-cell">
                     <span class="text-muted">{{ val || '--' }}</span>
                     @if (row.status === 'REJECTED' && isPrimaryContact()) {
-                    <app-button variant="outline" size="small"
-                        (buttonClick)="redraft(row); $event.stopPropagation()">Re-draft</app-button>
+                    <app-button variant="outline" size="small" (click)="$event.stopPropagation()"
+                        (buttonClick)="redraft(row)">Re-draft</app-button>
                     }
                 </div>
             </ng-template>
@@ -246,7 +246,7 @@
     } @else {
     <div class="application-view">
         <div class="app-sidebar">
-            <button class="back-btn" (click)="isApplying.set(false)">
+            <button type="button" class="back-btn" (click)="isApplying.set(false)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="19" y1="12" x2="5" y2="12"></line>
                     <polyline points="12 19 5 12 12 5"></polyline>

@@ -1,23 +1,32 @@
-import { ChangeDetectionStrategy, Component, OnInit, signal, ViewChildren, QueryList, ElementRef, HostListener, AfterViewInit } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, OnInit, signal, viewChildren } from '@angular/core';
 
 @Component({
   selector: 'app-mechanics',
   templateUrl: './mechanics.html',
   styleUrl: './mechanics.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(window:scroll)': 'onScroll()'
+  }
 })
-export class Mechanics implements OnInit, AfterViewInit {
-  @ViewChildren('stepItem') stepElements!: QueryList<ElementRef>;
+export class Mechanics implements OnInit {
+  private readonly stepElements = viewChildren<ElementRef<HTMLElement>>('stepItem');
 
-  formattedAsk1 = signal<string>('');
-  formattedAsk2 = signal<string>('');
-  formattedBid1 = signal<string>('');
-  formattedBid2 = signal<string>('');
-  formattedProceeds = signal<string>('');
-  formattedLoan = signal<string>('');
-  formattedFee = signal<string>('');
+  readonly formattedAsk1 = signal<string>('');
+  readonly formattedAsk2 = signal<string>('');
+  readonly formattedBid1 = signal<string>('');
+  readonly formattedBid2 = signal<string>('');
+  readonly formattedProceeds = signal<string>('');
+  readonly formattedLoan = signal<string>('');
+  readonly formattedFee = signal<string>('');
 
-  activeStep = signal<number>(0);
+  readonly activeStep = signal<number>(0);
+
+  constructor() {
+    afterNextRender(() => {
+      this.checkScroll();
+    });
+  }
 
   ngOnInit(): void {
     this.formattedAsk1.set(this.formatCurrency(142.50));
@@ -30,19 +39,16 @@ export class Mechanics implements OnInit, AfterViewInit {
     this.formattedFee.set(this.formatCurrency(-12.50));
   }
 
-  ngAfterViewInit(): void {
-    this.checkScroll();
-  }
-
-  @HostListener('window:scroll')
   onScroll(): void {
     this.checkScroll();
   }
 
   private checkScroll(): void {
-    if (typeof window === 'undefined' || !this.stepElements) return;
+    if (typeof window === 'undefined') return;
 
-    const elements = this.stepElements.toArray();
+    const elements = this.stepElements();
+    if (elements.length === 0) return;
+
     let current = 0;
     const triggerPoint = window.innerHeight * 0.65;
 
@@ -68,7 +74,7 @@ export class Mechanics implements OnInit, AfterViewInit {
       if (timeZone === 'Asia/Calcutta' || timeZone === 'Asia/Kolkata') {
         return 'INR';
       }
-    } catch (e) { }
+    } catch { }
 
     const languages = navigator.languages || [navigator.language || 'en-IN'];
 
@@ -94,13 +100,13 @@ export class Mechanics implements OnInit, AfterViewInit {
     return 'INR';
   }
 
-  private formatCurrency(value: number, showPlus: boolean = false): string {
+  private formatCurrency(value: number, showPlus = false): string {
     const locale = typeof window !== 'undefined' ? navigator.language : 'en-IN';
     const currency = this.getBrowserCurrency();
 
     const formatted = new Intl.NumberFormat(locale, {
       style: 'currency',
-      currency: currency
+      currency
     }).format(Math.abs(value));
 
     if (value < 0) {

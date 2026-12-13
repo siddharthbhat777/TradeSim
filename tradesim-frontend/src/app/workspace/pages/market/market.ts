@@ -94,21 +94,21 @@ export class Market implements OnInit {
 
   readonly currentExchangeCurrency = computed(() => {
     const id = this.selectedExchangeId();
-    const exchange = this.exchanges().find(e => e.id === id);
+    const exchange = this.exchanges().find(item => item.id === id);
     return exchange?.currency || 'USD';
   });
 
   readonly exchangeStocks = computed(() => {
     const id = this.selectedExchangeId();
     if (!id) return [];
-    return this.rawStocks().filter(s => s.exchangeId === id);
+    return this.rawStocks().filter(stock => stock.exchangeId === id);
   });
 
   readonly priceRangeBounds = computed(() => {
     const data = this.exchangeStocks();
     if (data.length === 0) return { min: 0, max: 100 };
 
-    const maxPrice = Math.max(...data.map(s => s.currentPrice));
+    const maxPrice = Math.max(...data.map(stock => stock.currentPrice));
     return {
       min: 0,
       max: (Math.ceil(maxPrice / 100) * 100) + 100
@@ -133,11 +133,17 @@ export class Market implements OnInit {
   });
 
   readonly exchangeOptions = computed(() =>
-    this.exchanges().map(e => ({ label: e.name, value: e.id, code: e.code, currency: e.currency, status: e.status }))
+    this.exchanges().map(exchange => ({
+      label: exchange.name,
+      value: exchange.id,
+      code: exchange.code,
+      currency: exchange.currency,
+      status: exchange.status
+    }))
   );
 
   readonly indexOptions = computed(() =>
-    this.indices().map(i => ({ label: i.name, value: i.id }))
+    this.indices().map(index => ({ label: index.name, value: index.id }))
   );
 
   readonly sortOptions = [
@@ -160,7 +166,7 @@ export class Market implements OnInit {
   ];
 
   readonly sectorOptions = computed(() => {
-    const sectors = new Set(this.exchangeStocks().map(s => s.sector));
+    const sectors = new Set(this.exchangeStocks().map(stock => stock.sector));
     return Array.from(sectors).sort().map(sector => ({
       label: sector.charAt(0) + sector.slice(1).toLowerCase().replace(/_/g, ' '),
       value: sector
@@ -181,16 +187,16 @@ export class Market implements OnInit {
     const draftRange = this.draftPriceRange();
     if (activeRange[0] !== draftRange[0] || activeRange[1] !== draftRange[1]) return true;
 
-    const checkArraysDifference = (arr1: string[], arr2: string[]) => {
+    const hasArrayDiff = (arr1: string[], arr2: string[]) => {
       if (arr1.length !== arr2.length) return true;
       const sorted1 = [...arr1].sort();
       const sorted2 = [...arr2].sort();
-      return sorted1.some((val, i) => val !== sorted2[i]);
+      return sorted1.some((val, index) => val !== sorted2[index]);
     };
 
-    if (checkArraysDifference(this.appliedSectors(), this.draftSectors())) return true;
-    if (checkArraysDifference(this.appliedStatuses(), this.draftStatuses())) return true;
-    if (checkArraysDifference(this.appliedMarketCapCategories(), this.draftMarketCapCategories())) return true;
+    if (hasArrayDiff(this.appliedSectors(), this.draftSectors())) return true;
+    if (hasArrayDiff(this.appliedStatuses(), this.draftStatuses())) return true;
+    if (hasArrayDiff(this.appliedMarketCapCategories(), this.draftMarketCapCategories())) return true;
 
     return false;
   });
@@ -213,9 +219,9 @@ export class Market implements OnInit {
 
     const query = this.searchQuery().toLowerCase().trim();
     if (query) {
-      result = result.filter(s =>
-        s.symbol.toLowerCase().includes(query) ||
-        s.companyName.toLowerCase().includes(query)
+      result = result.filter(stock =>
+        stock.symbol.toLowerCase().includes(query) ||
+        stock.companyName.toLowerCase().includes(query)
       );
     }
 
@@ -225,22 +231,22 @@ export class Market implements OnInit {
     const bounds = this.priceRangeBounds();
 
     if (minPrice > bounds.min || maxPrice < bounds.max) {
-      result = result.filter(s => s.currentPrice >= minPrice && s.currentPrice <= maxPrice);
+      result = result.filter(stock => stock.currentPrice >= minPrice && stock.currentPrice <= maxPrice);
     }
 
     const sectors = this.appliedSectors();
     if (sectors.length > 0) {
-      result = result.filter(s => sectors.includes(s.sector));
+      result = result.filter(stock => sectors.includes(stock.sector));
     }
 
     const statuses = this.appliedStatuses();
     if (statuses.length > 0) {
-      result = result.filter(s => statuses.includes(s.status));
+      result = result.filter(stock => statuses.includes(stock.status));
     }
 
     const marketCaps = this.appliedMarketCapCategories();
     if (marketCaps.length > 0) {
-      result = result.filter(s => marketCaps.includes(s.marketCapCategory));
+      result = result.filter(stock => marketCaps.includes(stock.marketCapCategory));
     }
 
     const sort = this.sortBy();
@@ -276,16 +282,12 @@ export class Market implements OnInit {
         return;
       }
 
-      const sub = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe(data => {
+      const subscription = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe(data => {
         this.indices.set(data);
-        if (data.length > 0) {
-          this.selectedIndexId.set(data[0].id);
-        } else {
-          this.selectedIndexId.set(null);
-        }
+        this.selectedIndexId.set(data.length > 0 ? data[0].id : null);
       });
 
-      onCleanup(() => sub.unsubscribe());
+      onCleanup(() => subscription.unsubscribe());
     });
 
     effect((onCleanup) => {
@@ -298,16 +300,16 @@ export class Market implements OnInit {
       }
 
       const limit = interval === 'ONE_DAY' ? 500 : 200;
-      const sub = this.marketIndexService.getIndexCandles(indexId, interval, limit).subscribe({
+      const subscription = this.marketIndexService.getIndexCandles(indexId, interval, limit).subscribe({
         next: (candles) => {
-          this.indexChartData.set(candles.map(c => this.toCandlestickData(c)));
+          this.indexChartData.set(candles.map(candle => this.toCandlestickData(candle)));
         },
         error: () => {
           this.indexChartData.set([]);
         }
       });
 
-      onCleanup(() => sub.unsubscribe());
+      onCleanup(() => subscription.unsubscribe());
     });
 
     let lastStockTick = this.marketDataService.latestStockTick();
@@ -318,12 +320,12 @@ export class Market implements OnInit {
 
       untracked(() => {
         this.rawStocks.update(stocks =>
-          stocks.map(s => s.id === tick.stockId ? {
-            ...s,
+          stocks.map(stock => stock.id === tick.stockId ? {
+            ...stock,
             currentPrice: tick.currentPrice,
             dayVolume: tick.dayVolume,
-            marketCap: tick.marketCap > 0 ? tick.marketCap : s.marketCap
-          } : s)
+            marketCap: tick.marketCap > 0 ? tick.marketCap : stock.marketCap
+          } : stock)
         );
       });
     });
@@ -356,9 +358,14 @@ export class Market implements OnInit {
     });
 
     this.isLoadingStocks.set(true);
-    this.stockService.getStocks().subscribe(data => {
-      this.rawStocks.set(data);
-      this.isLoadingStocks.set(false);
+    this.stockService.getStocks().subscribe({
+      next: (data) => {
+        this.rawStocks.set(data);
+        this.isLoadingStocks.set(false);
+      },
+      error: () => {
+        this.isLoadingStocks.set(false);
+      }
     });
   }
 
@@ -378,20 +385,20 @@ export class Market implements OnInit {
     });
   }
 
-  private toCandlestickData(c: CandleResponse): CandlestickData {
+  private toCandlestickData(candle: CandleResponse): CandlestickData {
     return {
-      time: c.time,
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      close: c.close
+      time: candle.time,
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close
     };
   }
 
   onSelectStock(stock: Stock): void {
     this.router.navigate([stock.id], {
       relativeTo: this.route,
-      state: { stock: stock }
+      state: { stock }
     });
   }
 

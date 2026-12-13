@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { DatePipe, TitleCasePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { WalletService } from '../../../services/wallet/wallet-service';
@@ -26,9 +26,9 @@ import { Dropdown } from '../../../shared/components/dropdown/dropdown';
 @Component({
   selector: 'app-wallet',
   imports: [
-    CommonModule,
-    FormsModule,
     DatePipe,
+    TitleCasePipe,
+    FormsModule,
     Card,
     Button,
     Badge,
@@ -58,15 +58,15 @@ export class Wallet implements OnInit {
   private readonly dialogService = inject(DialogService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly wallet = computed(() => this.walletService.wallet());
+  readonly wallet = this.walletService.wallet;
   readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
 
   readonly baseBucket = computed(() => {
-    return this.wallet()?.buckets.find(b => b.currency === this.baseCurrency()) ?? null;
+    return this.wallet()?.buckets.find(bucket => bucket.currency === this.baseCurrency()) ?? null;
   });
 
   readonly foreignBuckets = computed(() => {
-    return this.wallet()?.buckets.filter(b => b.currency !== this.baseCurrency()) ?? [];
+    return this.wallet()?.buckets.filter(bucket => bucket.currency !== this.baseCurrency()) ?? [];
   });
 
   readonly isMultiCurrencyApproved = computed(() => this.wallet()?.multiCurrencyStatus === 'APPROVED');
@@ -78,7 +78,6 @@ export class Wallet implements OnInit {
   readonly isRequestingAccess = signal<boolean>(false);
 
   readonly filterSearch = signal<string>('');
-
   readonly isFilterDrawerOpen = signal<boolean>(false);
 
   readonly activeFilterTypes = signal<string[]>([]);
@@ -97,21 +96,21 @@ export class Wallet implements OnInit {
   readonly pendingFilterCurrency = signal<string | null>(null);
 
   readonly currencyFilterOptions = computed(() => {
-    const currencies = Array.from(new Set(this.ledgerData().map(d => d.currency)));
-    return currencies.map(c => ({ label: c, value: c }));
+    const currencies = Array.from(new Set(this.ledgerData().map(entry => entry.currency)));
+    return currencies.map(code => ({ label: code, value: code }));
   });
 
   readonly amountRangeBounds = computed(() => {
-    const curr = this.pendingFilterCurrency();
-    if (!curr) return { min: 0, max: 100 };
+    const currency = this.pendingFilterCurrency();
+    if (!currency) return { min: 0, max: 100 };
 
-    const data = this.ledgerData().filter(d => d.currency === curr);
+    const data = this.ledgerData().filter(entry => entry.currency === currency);
     if (data.length === 0) return { min: 0, max: 100 };
 
-    const maxAmt = Math.max(...data.map(d => d.amount));
+    const maxAmount = Math.max(...data.map(entry => entry.amount));
     return {
       min: 0,
-      max: (Math.ceil(maxAmt / 100) * 100) + 100
+      max: (Math.ceil(maxAmount / 100) * 100) + 100
     };
   });
 
@@ -161,7 +160,7 @@ export class Wallet implements OnInit {
     const direction = this.activeDirection();
     const start = this.activeStartDate();
     const end = this.activeEndDate();
-    const filterCurr = this.activeFilterCurrency();
+    const filterCurrency = this.activeFilterCurrency();
 
     if (query) {
       data = data.filter(entry =>
@@ -178,21 +177,23 @@ export class Wallet implements OnInit {
     }
 
     if (start) {
-      const startDate = new Date(start + 'T00:00:00').getTime();
+      const startDate = new Date(`${start}T00:00:00`).getTime();
       data = data.filter(entry => new Date(entry.createdAt).getTime() >= startDate);
     }
 
     if (end) {
-      const endDate = new Date(end + 'T23:59:59.999').getTime();
+      const endDate = new Date(`${end}T23:59:59.999`).getTime();
       data = data.filter(entry => new Date(entry.createdAt).getTime() <= endDate);
     }
 
-    if (filterCurr) {
-      data = data.filter(entry => entry.currency === filterCurr);
-      const amtRange = this.appliedAmountRange();
-      const minAmt = Math.min(amtRange[0], amtRange[1]);
-      const maxAmt = Math.max(amtRange[0], amtRange[1]);
-      data = data.filter(entry => entry.amount >= minAmt && entry.amount <= maxAmt);
+    if (filterCurrency) {
+      data = data.filter(entry => entry.currency === filterCurrency);
+      const appliedRange = this._appliedAmountRange();
+      if (appliedRange) {
+        const minAmount = Math.min(appliedRange[0], appliedRange[1]);
+        const maxAmount = Math.max(appliedRange[0], appliedRange[1]);
+        data = data.filter(entry => entry.amount >= minAmount && entry.amount <= maxAmount);
+      }
     }
 
     if (types.length > 0) {
@@ -231,7 +232,7 @@ export class Wallet implements OnInit {
     const active = [...this.activeFilterTypes()].sort();
     const pending = [...this.pendingFilterTypes()].sort();
     if (active.length !== pending.length) return true;
-    return active.some((val, i) => val !== pending[i]);
+    return active.some((val, index) => val !== pending[index]);
   });
 
   ngOnInit(): void {
@@ -294,7 +295,7 @@ export class Wallet implements OnInit {
   }
 
   formatLedgerType(type: LedgerEntryType): string {
-    return type.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    return type.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, char => char.toUpperCase());
   }
 
   getLedgerBadgeColor(type: LedgerEntryType): BadgeColor {

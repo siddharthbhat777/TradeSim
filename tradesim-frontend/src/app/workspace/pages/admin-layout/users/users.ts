@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -23,7 +23,7 @@ import { UserListResponse } from '../../../../models/user';
 @Component({
   selector: 'app-users',
   imports: [
-    CommonModule,
+    SlicePipe,
     FormsModule,
     Card,
     Table,
@@ -86,29 +86,29 @@ export class Users implements OnInit {
 
     const query = this.searchQuery().toLowerCase().trim();
     if (query) {
-      result = result.filter(u =>
-        u.fullName.toLowerCase().includes(query) ||
-        u.username.toLowerCase().includes(query) ||
-        u.email.toLowerCase().includes(query) ||
-        u.id.toLowerCase().includes(query)
+      result = result.filter(user =>
+        user.fullName.toLowerCase().includes(query) ||
+        user.username.toLowerCase().includes(query) ||
+        user.email.toLowerCase().includes(query) ||
+        user.id.toLowerCase().includes(query)
       );
     }
 
     const role = this.roleFilter();
     if (role !== 'ALL') {
-      result = result.filter(u => u.role === role);
+      result = result.filter(user => user.role === role);
     }
 
     const status = this.statusFilter();
     if (status !== 'ALL') {
-      result = result.filter(u => u.accountStatus === status);
+      result = result.filter(user => user.accountStatus === status);
     }
 
     const sorted = [...result].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-    const hId = this.highlightedId();
-    if (hId && !query) {
-      const highlightedIndex = sorted.findIndex(u => u.id === hId);
+    const highlighted = this.highlightedId();
+    if (highlighted && !query) {
+      const highlightedIndex = sorted.findIndex(user => user.id === highlighted);
       if (highlightedIndex > -1) {
         const [highlightedUser] = sorted.splice(highlightedIndex, 1);
         sorted.unshift(highlightedUser);
@@ -138,18 +138,18 @@ export class Users implements OnInit {
     this.isLoading.set(true);
     this.userService.getAllUsers().subscribe({
       next: (data) => {
-        this.users.set(data.filter(u => u.role !== 'ADMIN'));
+        this.users.set(data.filter(user => user.role !== 'ADMIN'));
         this.isLoading.set(false);
 
-        const hId = this.highlightedId();
-        if (hId) {
+        const highlighted = this.highlightedId();
+        if (highlighted) {
           setTimeout(() => {
-            const el = document.getElementById(`user-row-${hId}`);
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              const rowEl = el.closest('tr');
-              if (rowEl) {
-                rowEl.click();
+            const element = document.getElementById(`user-row-${highlighted}`);
+            if (element) {
+              element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const rowElement = element.closest('tr');
+              if (rowElement) {
+                rowElement.click();
               }
             }
           }, 300);
@@ -181,8 +181,8 @@ export class Users implements OnInit {
       : `Promoting ${user.fullName} will allow them to be assigned to manage company listings and IPOs.`;
 
     this.dialogService.open({
-      title: title,
-      message: message,
+      title,
+      message,
       primaryLabel: 'Confirm',
       secondaryLabel: 'Cancel',
       primaryVariant: 'primary',
@@ -192,7 +192,7 @@ export class Users implements OnInit {
           next: (res) => {
             this.updateUserInList(user.id, { role: res.role });
             this.isProcessing.set(false);
-            this.toastService.success(`Role updated successfully`);
+            this.toastService.success('Role updated successfully');
           },
           error: (err: HttpErrorResponse) => {
             this.isProcessing.set(false);
@@ -206,7 +206,7 @@ export class Users implements OnInit {
   changeStatus(user: UserListResponse, newStatus: string): void {
     let title = 'Change Status';
     let message = '';
-    let variant: 'primary' | 'danger' | 'warning' = 'primary';
+    let variant: 'primary' | 'danger' | 'warning' | 'success' = 'primary';
 
     if (newStatus === 'BANNED') {
       title = 'Ban User';
@@ -219,12 +219,12 @@ export class Users implements OnInit {
     } else {
       title = 'Reactivate User';
       message = `Are you sure you want to reactivate ${user.fullName}? They will regain full access to their account.`;
-      variant = 'success' as any;
+      variant = 'success';
     }
 
     this.dialogService.open({
-      title: title,
-      message: message,
+      title,
+      message,
       primaryLabel: title,
       secondaryLabel: 'Cancel',
       primaryVariant: variant,
@@ -246,6 +246,6 @@ export class Users implements OnInit {
   }
 
   private updateUserInList(id: string, updates: Partial<UserListResponse>): void {
-    this.users.update(arr => arr.map(u => u.id === id ? { ...u, ...updates } : u));
+    this.users.update(arr => arr.map(user => user.id === id ? { ...user, ...updates } : user));
   }
 }

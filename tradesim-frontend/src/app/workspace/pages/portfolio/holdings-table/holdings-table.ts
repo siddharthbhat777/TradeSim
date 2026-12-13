@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Card } from '../../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../../shared/components/table/table';
@@ -12,7 +12,7 @@ import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pip
 @Component({
   selector: 'app-holdings-table',
   imports: [
-    CommonModule,
+    DecimalPipe,
     FormsModule,
     Card,
     Table,
@@ -36,9 +36,9 @@ export class HoldingsTable {
   readonly pageSize = signal<number>(10);
 
   readonly filteredHoldings = computed(() => {
-    const query = this.searchQuery().toLowerCase();
+    const query = this.searchQuery().toLowerCase().trim();
     if (!query) return this.holdings();
-    return this.holdings().filter(h => h.symbol.toLowerCase().includes(query));
+    return this.holdings().filter(holding => holding.symbol.toLowerCase().includes(query));
   });
 
   readonly columns: TableColumn<PortfolioHoldingResponse>[] = [

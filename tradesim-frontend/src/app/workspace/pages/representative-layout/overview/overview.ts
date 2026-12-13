@@ -67,10 +67,10 @@ export class Overview {
   readonly chartData = signal<AreaChartData[]>([]);
 
   readonly needsOnboardingAlert = computed(() => {
-    const comp = this.company();
-    const stk = this.stock();
-    if (!comp) return false;
-    return comp.status !== 'ACTIVE' || !stk || stk.status !== 'ACTIVE';
+    const currentCompany = this.company();
+    const currentStock = this.stock();
+    if (!currentCompany) return false;
+    return currentCompany.status !== 'ACTIVE' || !currentStock || currentStock.status !== 'ACTIVE';
   });
 
   readonly filteredRepresentatives = computed(() => {
@@ -113,16 +113,16 @@ export class Overview {
             reps: this.companyService.getRepresentatives(id)
           }).subscribe({
             next: ({ stocks, exchanges, reps }) => {
-              const matchedStock = stocks.find(s => s.symbol === companyRes.code || s.companyName === companyRes.name) || null;
+              const matchedStock = stocks.find(stock => stock.symbol === companyRes.code || stock.companyName === companyRes.name) ?? null;
               this.stock.set(matchedStock);
 
               if (matchedStock) {
-                const matchedExchange = exchanges.find(e => e.id === matchedStock.exchangeId) || null;
+                const matchedExchange = exchanges.find(exchange => exchange.id === matchedStock.exchangeId) ?? null;
                 this.exchange.set(matchedExchange);
 
                 candleSub = this.stockService.getStockCandles(matchedStock.id, 'ONE_DAY', 365).subscribe({
                   next: (candles) => {
-                    this.chartData.set(candles.map(c => ({ time: c.time, value: c.close })));
+                    this.chartData.set(candles.map(candle => ({ time: candle.time, value: candle.close })));
                   },
                   error: () => {
                     this.chartData.set([]);
@@ -161,11 +161,11 @@ export class Overview {
           return;
         }
 
-        this.stock.update(s => s ? {
-          ...s,
+        this.stock.update(stock => stock ? {
+          ...stock,
           currentPrice: tick.currentPrice,
           dayVolume: tick.dayVolume,
-          marketCap: tick.marketCap > 0 ? tick.marketCap : s.marketCap
+          marketCap: tick.marketCap > 0 ? tick.marketCap : stock.marketCap
         } : null);
 
         const dailyCandle = tick.candles['ONE_DAY'];
@@ -175,10 +175,10 @@ export class Overview {
             if (existing.length === 0) {
               return [point];
             }
-            const lastIdx = existing.length - 1;
-            if (existing[lastIdx].time === point.time) {
+            const lastIndex = existing.length - 1;
+            if (existing[lastIndex].time === point.time) {
               const updated = [...existing];
-              updated[lastIdx] = point;
+              updated[lastIndex] = point;
               return updated;
             }
             return [...existing, point];
@@ -194,6 +194,7 @@ export class Overview {
   }
 
   copyToClipboard(text: string, label: string): void {
+    if (!navigator.clipboard) return;
     navigator.clipboard.writeText(text).then(() => {
       this.toast.success(`${label} copied to clipboard.`);
     }).catch(() => {

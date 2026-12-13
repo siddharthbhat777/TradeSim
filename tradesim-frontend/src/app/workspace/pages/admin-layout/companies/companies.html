@@ -17,7 +17,7 @@
             </app-input>
 
             <app-segmented-control [options]="statusOptions" [ngModel]="statusFilter()"
-                (ngModelChange)="statusFilter.set($event)">
+                (ngModelChange)="statusFilter.set($event)" [required]="true">
             </app-segmented-control>
 
             <app-dropdown class="country-filter" [options]="countryOptions()" [ngModel]="filterCountry()"

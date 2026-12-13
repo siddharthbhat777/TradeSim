@@ -19,7 +19,8 @@
 
     @if (!isApplying()) {
     <div class="tabs-row">
-        <app-segmented-control [options]="tabOptions" [ngModel]="activeTab()" (ngModelChange)="activeTab.set($event)">
+        <app-segmented-control [options]="tabOptions" [ngModel]="activeTab()" (ngModelChange)="activeTab.set($event)"
+            [required]="true">
         </app-segmented-control>
     </div>
 
@@ -35,7 +36,7 @@
                 </svg></div>
             <div class="status-content">
                 <div class="header-row">
-                    <h2 class="heading-lg m-0">Listed & Active</h2>
+                    <h2 class="heading-lg m-0">Listed &amp; Active</h2>
                     <span class="symbol-badge active">{{ item.symbol }}</span>
                 </div>
                 <p class="text-muted mt-2">Your company's shares are officially trading publicly on the market.</p>
@@ -145,7 +146,7 @@
     } @else {
     <div class="application-view">
         <div class="app-sidebar">
-            <button class="back-btn" (click)="isApplying.set(false)">
+            <button type="button" class="back-btn" (click)="isApplying.set(false)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="19" y1="12" x2="5" y2="12"></line>
                     <polyline points="12 19 5 12 12 5"></polyline>

@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,6 +18,7 @@ import { ToastService } from '../../../../shared/components/toast/toast.service'
 import { AuthService } from '../../../../services/auth/auth-service';
 import { CompanyService } from '../../../../services/company/company-service';
 import { ForexService } from '../../../../services/forex/forex-service';
+import { OtpPurpose } from '../../../../constants/auth';
 import { CompanyResponse } from '../../../../models/company';
 import { CountryNamePipe } from '../../../../shared/pipes/country-name-pipe';
 
@@ -35,7 +35,6 @@ const matchPasswordValidator = (control: AbstractControl): ValidationErrors | nu
 @Component({
   selector: 'app-companies',
   imports: [
-    CommonModule,
     ReactiveFormsModule,
     FormsModule,
     Card,
@@ -55,13 +54,14 @@ const matchPasswordValidator = (control: AbstractControl): ValidationErrors | nu
   styleUrl: './companies.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Companies implements OnInit, OnDestroy {
+export class Companies implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly companyService = inject(CompanyService);
   private readonly authService = inject(AuthService);
   private readonly forexService = inject(ForexService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly countryNamePipe = new CountryNamePipe();
 
   readonly allCompanies = signal<CompanyResponse[]>([]);
@@ -83,6 +83,7 @@ export class Companies implements OnInit, OnDestroy {
   readonly supportedCurrencies = signal<string[]>([]);
 
   private otpTimerSub?: Subscription;
+  private currencyResolutionSub?: Subscription;
 
   readonly statusOptions: SegmentOption<'ALL' | 'ACTIVE' | 'INACTIVE'>[] = [
     { label: 'All', value: 'ALL' },
@@ -91,27 +92,26 @@ export class Companies implements OnInit, OnDestroy {
   ];
 
   readonly countryOptions = computed<DropdownOption<string | null>[]>(() => {
-    const companies = this.allCompanies();
-    const uniqueCountries = Array.from(new Set(companies.map(c => c.country).filter(Boolean))).sort();
+    const uniqueCountries = Array.from(new Set(this.allCompanies().map(company => company.country).filter(Boolean))).sort();
 
     return [
       { label: 'All Countries', value: null },
-      ...uniqueCountries.map(c => ({
-        label: this.countryNamePipe.transform(c, true),
-        value: c
+      ...uniqueCountries.map(code => ({
+        label: this.countryNamePipe.transform(code, true),
+        value: code
       }))
     ];
   });
 
   readonly allCountryOptions = computed<DropdownOption<string>[]>(() =>
-    this.forexService.countries().map(c => ({
-      label: `${c.name} (${c.code})`,
-      value: c.code
+    this.forexService.countries().map(country => ({
+      label: `${country.name} (${country.code})`,
+      value: country.code
     }))
   );
 
   readonly supportedCurrencyOptions = computed<DropdownOption<string>[]>(() =>
-    this.supportedCurrencies().map(c => ({ label: c, value: c }))
+    this.supportedCurrencies().map(code => ({ label: code, value: code }))
   );
 
   readonly columns = signal<TableColumn<CompanyResponse>[]>([
@@ -146,24 +146,29 @@ export class Companies implements OnInit, OnDestroy {
     const country = this.filterCountry();
 
     if (query) {
-      filtered = filtered.filter(c =>
-        c.name.toLowerCase().includes(query) ||
-        c.code.toLowerCase().includes(query)
+      filtered = filtered.filter(company =>
+        company.name.toLowerCase().includes(query) ||
+        company.code.toLowerCase().includes(query)
       );
     }
 
     if (status !== 'ALL') {
-      filtered = filtered.filter(c => c.status === status);
+      filtered = filtered.filter(company => company.status === status);
     }
 
     if (country) {
-      filtered = filtered.filter(c => c.country === country);
+      filtered = filtered.filter(company => company.country === country);
     }
 
     return filtered;
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.otpTimerSub?.unsubscribe();
+      this.currencyResolutionSub?.unsubscribe();
+    });
+
     this.repForm.controls.password.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.repForm.controls.confirmPassword.updateValueAndValidity({ emitEvent: false });
     });
@@ -173,6 +178,7 @@ export class Companies implements OnInit, OnDestroy {
         if (countryCode) {
           this.resolveCurrencyForCountry(countryCode);
         } else {
+          this.currencyResolutionSub?.unsubscribe();
           this.needsBaseCurrencySelection.set(false);
           this.repForm.controls.baseCurrency.clearValidators();
           this.repForm.controls.baseCurrency.setValue('');
@@ -196,10 +202,6 @@ export class Companies implements OnInit, OnDestroy {
       this.supportedCurrencies.set([...currencies].sort((a, b) => a.localeCompare(b)));
     });
     this.loadCompanies();
-  }
-
-  ngOnDestroy(): void {
-    this.otpTimerSub?.unsubscribe();
   }
 
   loadCompanies(): void {
@@ -234,11 +236,11 @@ export class Companies implements OnInit, OnDestroy {
   }
 
   confirmPasswordError(): string {
-    const ctrl = this.repForm.controls.confirmPassword;
-    if (ctrl.errors?.['required']) {
+    const control = this.repForm.controls.confirmPassword;
+    if (control.errors?.['required']) {
       return 'Please confirm the password.';
     }
-    if (ctrl.errors?.['passwordMismatch']) {
+    if (control.errors?.['passwordMismatch']) {
       return 'Passwords do not match.';
     }
     return '';
@@ -260,7 +262,7 @@ export class Companies implements OnInit, OnDestroy {
     }
 
     this.isSendingOtp.set(true);
-    this.authService.requestOtp({ email: this.repForm.controls.email.value, purpose: 'REGISTRATION' }).subscribe({
+    this.authService.requestOtp({ email: this.repForm.controls.email.value, purpose: OtpPurpose.REGISTRATION }).subscribe({
       next: () => {
         this.isSendingOtp.set(false);
         this.isOtpSent.set(true);
@@ -275,9 +277,9 @@ export class Companies implements OnInit, OnDestroy {
   }
 
   formatTime(seconds: number): string {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
   }
 
   submitForm(): void {
@@ -322,12 +324,7 @@ export class Companies implements OnInit, OnDestroy {
         baseCurrency: repRaw.baseCurrency ? repRaw.baseCurrency.toUpperCase() : ''
       };
 
-      const payload = {
-        company,
-        representative
-      };
-
-      this.companyService.onboardCompany(payload).subscribe({
+      this.companyService.onboardCompany({ company, representative }).subscribe({
         next: () => {
           this.isSubmitting.set(false);
           this.toast.success('Company onboarded successfully.');
@@ -340,7 +337,6 @@ export class Companies implements OnInit, OnDestroy {
       });
     } else {
       const company = this.companyForm.getRawValue();
-
       company.code = company.code.toUpperCase();
       company.country = company.country.toUpperCase();
 
@@ -363,9 +359,10 @@ export class Companies implements OnInit, OnDestroy {
   }
 
   private resolveCurrencyForCountry(countryCode: string): void {
+    this.currencyResolutionSub?.unsubscribe();
     this.isResolvingCurrency.set(true);
 
-    this.forexService.getCurrencyForCountry(countryCode).pipe(
+    this.currencyResolutionSub = this.forexService.getCurrencyForCountry(countryCode).pipe(
       catchError(() => of(null))
     ).subscribe(res => {
       this.isResolvingCurrency.set(false);
@@ -424,6 +421,7 @@ export class Companies implements OnInit, OnDestroy {
   }
 
   private resetRepForm(): void {
+    this.currencyResolutionSub?.unsubscribe();
     this.repForm.reset();
     this.needsBaseCurrencySelection.set(false);
     this.isResolvingCurrency.set(false);

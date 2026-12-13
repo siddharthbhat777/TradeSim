@@ -1,16 +1,17 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { finalize, Observable, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environment/environment';
 import { skipInterceptors } from '../../shared/utils/http-context';
-import { Observable, tap } from 'rxjs';
 import { Country, CountryDefaultsResponse } from '../../models/forex';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ForexService {
-  private http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
   private readonly forexURL = `${environment.apiBaseURL}/forex`;
+  private inFlightCountries$: Observable<Country[]> | null = null;
 
   readonly countries = signal<Country[]>([]);
   readonly isCountriesLoaded = signal<boolean>(false);
@@ -20,21 +21,29 @@ export class ForexService {
   }
 
   loadCountries(): void {
-    if (this.isCountriesLoaded()) {
+    if (this.isCountriesLoaded() || this.inFlightCountries$) {
       return;
     }
     this.fetchCountries().subscribe();
   }
 
   fetchCountries(): Observable<Country[]> {
-    return this.http.get<Country[]>(`${this.forexURL}/countries`, {
-      context: skipInterceptors({ loader: true })
-    }).pipe(
-      tap((countries) => {
-        this.countries.set(countries);
-        this.isCountriesLoaded.set(true);
-      })
-    );
+    if (!this.inFlightCountries$) {
+      this.inFlightCountries$ = this.http.get<Country[]>(`${this.forexURL}/countries`, {
+        context: skipInterceptors({ loader: true })
+      }).pipe(
+        tap((countries) => {
+          this.countries.set(countries);
+          this.isCountriesLoaded.set(true);
+        }),
+        finalize(() => {
+          this.inFlightCountries$ = null;
+        }),
+        shareReplay(1)
+      );
+    }
+
+    return this.inFlightCountries$;
   }
 
   getCountryName(code: string): string {

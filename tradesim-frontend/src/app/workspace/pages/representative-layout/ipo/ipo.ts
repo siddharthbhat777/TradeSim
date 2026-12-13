@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, DestroyRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { DatePipe, DecimalPipe, SlicePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { Card } from '../../../../shared/components/card/card';
 import { Badge } from '../../../../shared/components/badge/badge';
@@ -27,9 +27,10 @@ import { IpoOfferResponse, IpoSubscriptionResponse } from '../../../../models/ip
 
 @Component({
   selector: 'app-ipo',
-  standalone: true,
   imports: [
-    CommonModule,
+    DatePipe,
+    DecimalPipe,
+    SlicePipe,
     FormsModule,
     ReactiveFormsModule,
     Card,
@@ -93,27 +94,30 @@ export class Ipo implements OnInit {
     const offers = this.ipoOffers();
     return this.activeStocks().filter(stock =>
       stock.status === 'HALTED' &&
-      !offers.some(o => o.stockId === stock.id && (o.status === 'PENDING_APPROVAL' || o.status === 'SUBSCRIPTION_OPEN' || o.status === 'ALLOTTED'))
+      !offers.some(offer =>
+        offer.stockId === stock.id &&
+        (offer.status === 'PENDING_APPROVAL' || offer.status === 'SUBSCRIPTION_OPEN' || offer.status === 'ALLOTTED')
+      )
     );
   });
 
   readonly stockOptions = computed<DropdownOption<string>[]>(() =>
-    this.eligibleStocks().map(s => ({ label: s.symbol, value: s.id }))
+    this.eligibleStocks().map(stock => ({ label: stock.symbol, value: stock.id }))
   );
 
-  readonly activeIpo = computed(() => {
-    return this.ipoOffers().find(o => o.status === 'PENDING_APPROVAL' || o.status === 'SUBSCRIPTION_OPEN') || null;
-  });
+  readonly activeIpo = computed(() =>
+    this.ipoOffers().find(offer => offer.status === 'PENDING_APPROVAL' || offer.status === 'SUBSCRIPTION_OPEN') ?? null
+  );
 
-  readonly historyIpos = computed(() => {
-    return this.ipoOffers().filter(o => o.status === 'REJECTED' || o.status === 'ALLOTTED');
-  });
+  readonly historyIpos = computed(() =>
+    this.ipoOffers().filter(offer => offer.status === 'REJECTED' || offer.status === 'ALLOTTED')
+  );
 
   readonly totalSharesOffered = computed(() => {
-    const f = this.formValue();
-    const lotSize = Number(f.sharesPerAllottee) || 0;
-    const max = Number(f.maxAllottees) || 0;
-    return lotSize * max;
+    const value = this.formValue();
+    const lotSize = Number(value.sharesPerAllottee) || 0;
+    const maxAllottees = Number(value.maxAllottees) || 0;
+    return lotSize * maxAllottees;
   });
 
   readonly subscriptionColumns = signal<TableColumn<IpoSubscriptionResponse>[]>([
@@ -181,13 +185,13 @@ export class Ipo implements OnInit {
       next: (data) => {
         this.company.set(data.company);
 
-        const sortedOffers = data.offers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        const sortedOffers = [...data.offers].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         this.ipoOffers.set(sortedOffers);
 
-        const myRep = data.reps.find(r => r.userId === data.profile.id && r.status === 'ACTIVE');
-        this.isPrimaryContact.set(myRep?.assignmentRole === 'PRIMARY_CONTACT');
+        const myAssignment = data.reps.find(rep => rep.userId === data.profile.id && rep.status === 'ACTIVE');
+        this.isPrimaryContact.set(myAssignment?.assignmentRole === 'PRIMARY_CONTACT');
 
-        const companyStocks = data.stocks.filter(s => s.companyName === data.company.name);
+        const companyStocks = data.stocks.filter(stock => stock.companyName === data.company.name);
         this.activeStocks.set(companyStocks);
 
         this.isLoading.set(false);
@@ -198,24 +202,29 @@ export class Ipo implements OnInit {
   }
 
   private checkAndLoadSubscriptions(offers: IpoOfferResponse[]): void {
-    const relevantOffers = offers.filter(o => o.status !== 'PENDING_APPROVAL' && o.status !== 'REJECTED');
+    const relevantOffers = offers.filter(offer => offer.status !== 'PENDING_APPROVAL' && offer.status !== 'REJECTED');
     if (relevantOffers.length === 0) {
       this.subscriptions.set([]);
       return;
     }
 
-    const requests = relevantOffers.map(o => this.ipoService.getSubscriptionsForOffer(o.id));
+    const requests = relevantOffers.map(offer =>
+      this.ipoService.getSubscriptionsForOffer(offer.id).pipe(catchError(() => of([])))
+    );
+
     forkJoin(requests).subscribe({
       next: (results) => {
-        const allSubs = results.flat().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        this.subscriptions.set(allSubs);
+        const allSubscriptions = results
+          .flat()
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        this.subscriptions.set(allSubscriptions);
       }
     });
   }
 
   private refreshOffers(): void {
     this.ipoService.getCompanyIpoOffers(this.companyId()).subscribe(offers => {
-      const sortedOffers = offers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const sortedOffers = [...offers].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       this.ipoOffers.set(sortedOffers);
       this.checkAndLoadSubscriptions(sortedOffers);
     });
@@ -226,13 +235,13 @@ export class Ipo implements OnInit {
       offers: this.ipoService.getCompanyIpoOffers(this.companyId()),
       stocks: this.stockService.getStocks()
     }).subscribe(({ offers, stocks }) => {
-      const sortedOffers = offers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const sortedOffers = [...offers].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       this.ipoOffers.set(sortedOffers);
       this.checkAndLoadSubscriptions(sortedOffers);
 
-      const comp = this.company();
-      if (comp) {
-        this.activeStocks.set(stocks.filter(s => s.companyName === comp.name));
+      const currentCompany = this.company();
+      if (currentCompany) {
+        this.activeStocks.set(stocks.filter(stock => stock.companyName === currentCompany.name));
       }
     });
   }
@@ -251,18 +260,26 @@ export class Ipo implements OnInit {
       return;
     }
 
+    const raw = this.ipoForm.getRawValue();
+    const startDate = new Date(raw.subscriptionStartAt);
+    const endDate = new Date(raw.subscriptionEndAt);
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
+      this.toast.danger('Subscription end time must be after start time.');
+      return;
+    }
+
     this.isSubmitting.set(true);
 
-    const f = this.ipoForm.getRawValue();
     const payload = {
-      issuePrice: f.issuePrice,
-      sharesPerAllottee: f.sharesPerAllottee,
-      maxAllottees: f.maxAllottees,
-      subscriptionStartAt: new Date(f.subscriptionStartAt).toISOString(),
-      subscriptionEndAt: new Date(f.subscriptionEndAt).toISOString()
+      issuePrice: Number(raw.issuePrice),
+      sharesPerAllottee: Number(raw.sharesPerAllottee),
+      maxAllottees: Number(raw.maxAllottees),
+      subscriptionStartAt: startDate.toISOString(),
+      subscriptionEndAt: endDate.toISOString()
     };
 
-    this.ipoService.submitIpoOffer(this.companyId(), f.stockId, payload).subscribe({
+    this.ipoService.submitIpoOffer(this.companyId(), raw.stockId, payload).subscribe({
       next: () => {
         this.toast.success('IPO configuration submitted successfully.');
         this.isSubmitting.set(false);
@@ -275,14 +292,14 @@ export class Ipo implements OnInit {
   }
 
   redraft(offer: IpoOfferResponse): void {
-    const stockFound = this.activeStocks().find(s => s.id === offer.stockId);
-    if (!stockFound || stockFound.status !== 'HALTED') {
+    const matchedStock = this.activeStocks().find(stock => stock.id === offer.stockId);
+    if (!matchedStock || matchedStock.status !== 'HALTED') {
       this.toast.danger('The associated stock is no longer eligible for an IPO.');
       return;
     }
 
-    const formatToLocalDatetime = (isoStr: string) => {
-      const date = new Date(isoStr);
+    const formatToLocalDatetime = (isoString: string) => {
+      const date = new Date(isoString);
       return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     };
 

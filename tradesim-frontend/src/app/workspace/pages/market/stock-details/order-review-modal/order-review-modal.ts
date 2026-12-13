@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { Modal } from '../../../../../shared/components/modal/modal';
 import { Button } from '../../../../../shared/components/button/button';
 import { Badge } from '../../../../../shared/components/badge/badge';
@@ -9,7 +9,7 @@ import { OrderTicketPayload } from '../order-ticket/order-ticket';
 
 @Component({
   selector: 'app-order-review-modal',
-  imports: [CommonModule, Modal, Button, Badge, Skeleton],
+  imports: [DecimalPipe, Modal, Button, Badge, Skeleton],
   templateUrl: './order-review-modal.html',
   styleUrl: './order-review-modal.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -22,7 +22,7 @@ export class OrderReviewModal {
   readonly baseCurrency = input.required<string>();
   readonly isEstimatingOrder = input.required<boolean>();
   readonly orderEstimate = input.required<OrderEstimateResponse | null>();
-  readonly isFetchingRate = input.required<boolean>();
+  readonly isFetchingRate = input<boolean>(false);
   readonly isSubmittingOrder = input.required<boolean>();
 
   readonly openDeposit = output<void>();

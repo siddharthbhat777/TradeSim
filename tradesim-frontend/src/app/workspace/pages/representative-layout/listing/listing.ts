@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, DestroyRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -26,7 +26,7 @@ import { NotificationService } from '../../../../services/notification/notificat
 import { CompanyResponse, CompanyRepresentativeAssignmentResponse } from '../../../../models/company';
 import { Exchange } from '../../../../models/exchange';
 import { Stock } from '../../../../models/stock';
-import { ListingRequestResponse } from '../../../../models/listing';
+import { CapTableEntryRequest, CreateListingRequest, ListingRequestResponse } from '../../../../models/listing';
 
 export interface OverviewTimelineItem {
   type: 'STOCK' | 'REQUEST';
@@ -39,9 +39,8 @@ export interface OverviewTimelineItem {
 
 @Component({
   selector: 'app-listing',
-  standalone: true,
   imports: [
-    CommonModule,
+    DatePipe,
     FormsModule,
     ReactiveFormsModule,
     Card,
@@ -103,59 +102,53 @@ export class Listing implements OnInit {
     sector: ['', Validators.required],
     priceBandPercent: [10, [Validators.required, Validators.min(0.1), Validators.max(50)]],
     totalShares: [null as unknown as number, [Validators.required, Validators.min(1)]],
-    capTable: this.fb.array([])
+    capTable: this.fb.array<FormGroup>([])
   });
 
   readonly formValue = toSignal(this.listingForm.valueChanges, { initialValue: this.listingForm.value });
 
   readonly exchangeOptions = computed<DropdownOption<string>[]>(() =>
-    this.exchanges().map(e => ({ label: e.name, value: e.id }))
+    this.exchanges().map(exchange => ({ label: exchange.name, value: exchange.id }))
   );
 
   readonly sectorOptions = computed<DropdownOption<string>[]>(() =>
-    this.sectors().map(s => ({ label: s.replace(/_/g, ' '), value: s }))
+    this.sectors().map(sector => ({ label: sector.replace(/_/g, ' '), value: sector }))
   );
 
-  readonly representativeOptions = computed<DropdownOption<string>[]>(() =>
-    this.representatives()
-      .filter(r => r.status === 'ACTIVE')
-      .map(r => ({ label: r.fullName || r.userId, value: r.userId }))
+  readonly activeRequests = computed(() =>
+    this.listingRequests().filter(request => request.status !== 'REJECTED' && request.status !== 'APPROVED')
   );
-
-  readonly activeRequests = computed(() => {
-    return this.listingRequests().filter(r => r.status !== 'REJECTED' && r.status !== 'APPROVED');
-  });
 
   readonly pendingApprovals = computed(() =>
-    this.listingRequests().filter(r => r.status === 'PENDING_INTERNAL_REVIEW')
+    this.listingRequests().filter(request => request.status === 'PENDING_INTERNAL_REVIEW')
   );
 
   readonly overviewTimeline = computed(() => {
     const stocks = this.activeStocks();
     const requests = this.activeRequests();
-    const allReqs = this.listingRequests();
+    const allRequests = this.listingRequests();
 
     const timeline: OverviewTimelineItem[] = [];
 
     stocks.forEach(stock => {
-      const matchingReq = allReqs.find(r => r.symbol === stock.symbol && r.status === 'APPROVED');
-      const time = matchingReq ? new Date(matchingReq.createdAt).getTime() : Date.now();
+      const matchingRequest = allRequests.find(request => request.symbol === stock.symbol && request.status === 'APPROVED');
+      const time = matchingRequest ? new Date(matchingRequest.createdAt).getTime() : Date.now();
       timeline.push({
         type: 'STOCK',
         id: `stock-${stock.id}`,
         symbol: stock.symbol,
-        time: time,
-        stock: stock
+        time,
+        stock
       });
     });
 
-    requests.forEach(req => {
+    requests.forEach(request => {
       timeline.push({
         type: 'REQUEST',
-        id: `req-${req.id}`,
-        symbol: req.symbol,
-        time: new Date(req.createdAt).getTime(),
-        request: req
+        id: `req-${request.id}`,
+        symbol: request.symbol,
+        time: new Date(request.createdAt).getTime(),
+        request
       });
     });
 
@@ -178,13 +171,13 @@ export class Listing implements OnInit {
     { key: 'createdAt', header: 'Date' }
   ]);
 
-  get capTableControls() {
-    return (this.listingForm.get('capTable') as FormArray).controls as FormGroup[];
+  get capTableControls(): FormGroup[] {
+    return (this.listingForm.controls.capTable as FormArray<FormGroup>).controls;
   }
 
   readonly capTableSum = computed(() => {
-    const capTable = this.formValue().capTable || [];
-    return capTable.reduce((sum: number, entry: any) => sum + (Number(entry.quantity) || 0), 0);
+    const capTable = (this.formValue().capTable ?? []) as Partial<CapTableEntryRequest>[];
+    return capTable.reduce((sum, entry) => sum + (Number(entry?.quantity) || 0), 0);
   });
 
   readonly remainingShares = computed(() => {
@@ -193,8 +186,13 @@ export class Listing implements OnInit {
   });
 
   constructor() {
-    this.listingForm.get('totalShares')?.valueChanges.subscribe(() => this.revalidateCapTable());
-    this.listingForm.get('capTable')?.valueChanges.subscribe(() => this.revalidateCapTable());
+    this.listingForm.controls.totalShares.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.revalidateCapTable());
+
+    this.listingForm.controls.capTable.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.revalidateCapTable());
   }
 
   ngOnInit(): void {
@@ -239,13 +237,13 @@ export class Listing implements OnInit {
         this.representatives.set(data.reps);
         this.sectors.set(data.sectors);
 
-        const sortedRequests = data.requests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        const sortedRequests = [...data.requests].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         this.listingRequests.set(sortedRequests);
 
-        const myRep = data.reps.find(r => r.userId === data.profile.id && r.status === 'ACTIVE');
-        this.isPrimaryContact.set(myRep?.assignmentRole === 'PRIMARY_CONTACT');
+        const myAssignment = data.reps.find(rep => rep.userId === data.profile.id && rep.status === 'ACTIVE');
+        this.isPrimaryContact.set(myAssignment?.assignmentRole === 'PRIMARY_CONTACT');
 
-        const companyStocks = data.stocks.filter(s => s.companyName === data.company.name);
+        const companyStocks = data.stocks.filter(stock => stock.companyName === data.company.name);
         this.activeStocks.set(companyStocks);
 
         this.isLoading.set(false);
@@ -255,9 +253,9 @@ export class Listing implements OnInit {
   }
 
   private refreshRequests(): void {
-    this.listingService.getCompanyRequests(this.companyId()).subscribe(reqs => {
-      const sortedReqs = reqs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      this.listingRequests.set(sortedReqs);
+    this.listingService.getCompanyRequests(this.companyId()).subscribe(requests => {
+      const sortedRequests = [...requests].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.listingRequests.set(sortedRequests);
     });
   }
 
@@ -266,31 +264,30 @@ export class Listing implements OnInit {
       requests: this.listingService.getCompanyRequests(this.companyId()),
       stocks: this.stockService.getStocks()
     }).subscribe(({ requests, stocks }) => {
-      const sortedReqs = requests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      this.listingRequests.set(sortedReqs);
+      const sortedRequests = [...requests].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.listingRequests.set(sortedRequests);
 
-      const comp = this.company();
-      if (comp) {
-        this.activeStocks.set(stocks.filter(s => s.companyName === comp.name));
+      const currentCompany = this.company();
+      if (currentCompany) {
+        this.activeStocks.set(stocks.filter(stock => stock.companyName === currentCompany.name));
       }
     });
   }
 
   private revalidateCapTable(): void {
-    const capTable = this.listingForm.get('capTable') as FormArray;
-    capTable.controls.forEach(ctrl => {
-      ctrl.get('quantity')?.updateValueAndValidity({ emitEvent: false });
+    this.capTableControls.forEach(group => {
+      group.get('quantity')?.updateValueAndValidity({ emitEvent: false });
     });
   }
 
   private readonly capTableQuantityValidator = (control: AbstractControl) => {
     if (!this.listingForm) return null;
-    const totalShares = Number(this.listingForm.get('totalShares')?.value) || 0;
+    const totalShares = Number(this.listingForm.controls.totalShares.value) || 0;
 
     const parentGroup = control.parent;
     if (!parentGroup) return null;
 
-    const formArray = parentGroup.parent as FormArray;
+    const formArray = parentGroup.parent as FormArray | null;
     if (!formArray) return null;
 
     let otherSum = 0;
@@ -301,46 +298,40 @@ export class Listing implements OnInit {
     }
 
     const maxAllowed = Math.max(0, totalShares - otherSum);
-
-    if (Number(control.value) > maxAllowed) {
-      return { maxExceeded: true };
-    }
-
-    return null;
+    return Number(control.value) > maxAllowed ? { maxExceeded: true } : null;
   };
 
   getAvailableRepresentatives(currentIndex: number): DropdownOption<string>[] {
-    const capTable = this.formValue().capTable || [];
+    const capTable = (this.formValue().capTable ?? []) as Partial<CapTableEntryRequest>[];
 
     const selectedOtherUserIds = new Set(
       capTable
-        .map((entry: any, i: number) => i !== currentIndex ? entry.userId : null)
-        .filter((id: string | null) => id !== null && id !== '')
+        .map((entry, index) => index !== currentIndex ? entry?.userId ?? null : null)
+        .filter((id): id is string => Boolean(id))
     );
 
     return this.representatives()
-      .filter(r => r.status === 'ACTIVE')
-      .map(r => {
-        const isSelectedElsewhere = selectedOtherUserIds.has(r.userId);
+      .filter(rep => rep.status === 'ACTIVE')
+      .map(rep => {
+        const isSelectedElsewhere = selectedOtherUserIds.has(rep.userId);
+        const displayName = rep.fullName || rep.userId;
         return {
-          label: isSelectedElsewhere ? `${r.fullName || r.userId} (Already Selected)` : (r.fullName || r.userId),
-          value: r.userId,
+          label: isSelectedElsewhere ? `${displayName} (Already Selected)` : displayName,
+          value: rep.userId,
           disabled: isSelectedElsewhere
         };
       });
   }
 
   addCapTableEntry(): void {
-    const capTable = this.listingForm.get('capTable') as FormArray;
-    capTable.push(this.fb.nonNullable.group({
+    this.listingForm.controls.capTable.push(this.fb.nonNullable.group({
       userId: ['', Validators.required],
       quantity: [null as unknown as number, [Validators.required, Validators.min(1), this.capTableQuantityValidator]]
     }));
   }
 
   removeCapTableEntry(index: number): void {
-    const capTable = this.listingForm.get('capTable') as FormArray;
-    capTable.removeAt(index);
+    this.listingForm.controls.capTable.removeAt(index);
   }
 
   submitApplication(): void {
@@ -349,14 +340,26 @@ export class Listing implements OnInit {
       return;
     }
 
-    if (this.capTableSum() > Number(this.listingForm.get('totalShares')?.value)) {
+    const raw = this.listingForm.getRawValue();
+    if (this.capTableSum() > Number(raw.totalShares)) {
       this.toast.danger('Cap table sum cannot exceed total shares.');
       return;
     }
 
     this.isSubmitting.set(true);
 
-    const payload = this.listingForm.getRawValue() as any;
+    const payload: CreateListingRequest = {
+      symbol: raw.symbol.trim().toUpperCase(),
+      exchangeId: raw.exchangeId,
+      referencePrice: Number(raw.referencePrice),
+      sector: raw.sector,
+      priceBandPercent: Number(raw.priceBandPercent),
+      totalShares: Number(raw.totalShares),
+      capTable: (raw.capTable as CapTableEntryRequest[]).map(entry => ({
+        userId: entry.userId,
+        quantity: Number(entry.quantity)
+      }))
+    };
 
     this.listingService.submitListingRequest(this.companyId(), payload).subscribe({
       next: () => {
@@ -364,7 +367,7 @@ export class Listing implements OnInit {
         this.isSubmitting.set(false);
         this.isApplying.set(false);
         this.listingForm.reset({ priceBandPercent: 10 });
-        (this.listingForm.get('capTable') as FormArray).clear();
+        this.listingForm.controls.capTable.clear();
         this.refreshRequests();
       },
       error: () => this.isSubmitting.set(false)
@@ -397,19 +400,20 @@ export class Listing implements OnInit {
   }
 
   confirmReject(requestId: string): void {
-    if (!this.rejectionReasonInput().trim()) {
+    const reason = this.rejectionReasonInput().trim();
+    if (!reason) {
       this.toast.danger('Please provide a rejection reason.');
       return;
     }
 
     this.dialog.open({
       title: 'Reject Listing Request',
-      message: `Are you sure you want to reject this request with the following reason: "${this.rejectionReasonInput()}"?`,
+      message: `Are you sure you want to reject this request with the following reason: "${reason}"?`,
       primaryLabel: 'Reject',
       primaryVariant: 'danger',
       secondaryLabel: 'Cancel',
       onPrimary: () => {
-        this.listingService.rejectInternalRequest(requestId, this.rejectionReasonInput()).subscribe(() => {
+        this.listingService.rejectInternalRequest(requestId, reason).subscribe(() => {
           this.toast.success('Listing request rejected.');
           this.rejectingId.set(null);
           this.refreshRequests();
@@ -428,10 +432,9 @@ export class Listing implements OnInit {
       totalShares: request.totalShares
     });
 
-    const capTable = this.listingForm.get('capTable') as FormArray;
-    capTable.clear();
-    request.capTable.forEach(entry => {
-      capTable.push(this.fb.nonNullable.group({
+    this.listingForm.controls.capTable.clear();
+    (request.capTable ?? []).forEach(entry => {
+      this.listingForm.controls.capTable.push(this.fb.nonNullable.group({
         userId: [entry.userId, Validators.required],
         quantity: [entry.quantity, [Validators.required, Validators.min(1), this.capTableQuantityValidator]]
       }));

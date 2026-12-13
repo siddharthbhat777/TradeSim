@@ -45,8 +45,8 @@
             @if (orderType() === 'LIMIT') {
             <div class="order-panel__field">
                 <app-input label="Limit Price">
-                    <input appInput type="number" step="0.05" [(ngModel)]="limitPrice"
-                        placeholder="Enter limit price" />
+                    <input appInput type="number" step="0.05" [ngModel]="limitPrice()"
+                        (ngModelChange)="limitPrice.set($event)" placeholder="Enter limit price" />
                     <span suffix>{{ stock().currency }}</span>
                 </app-input>
             </div>

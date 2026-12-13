@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { DatePipe, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin } from 'rxjs';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { TradingAccountService } from '../../../../services/trading-account/trading-account-service';
@@ -25,7 +26,8 @@ export interface MappedIpoSubscription extends IpoSubscriptionResponse {
 @Component({
   selector: 'app-applied-ipos',
   imports: [
-    CommonModule,
+    DatePipe,
+    SlicePipe,
     FormsModule,
     Card,
     Table,
@@ -36,7 +38,6 @@ export interface MappedIpoSubscription extends IpoSubscriptionResponse {
     Dropdown,
     Badge,
     EmptyState,
-    DatePipe,
     FormatCurrencyPipe
   ],
   templateUrl: './applied-ipos.html',
@@ -68,14 +69,13 @@ export class AppliedIpos implements OnInit {
   ];
 
   readonly mappedSubscriptions = computed<MappedIpoSubscription[]>(() => {
-    const stockData = this.stocks();
-    const subscriptions = this.rawSubscriptions();
+    const stockById = new Map(this.stocks().map(stock => [stock.id, stock]));
 
-    return subscriptions.map(sub => {
-      const stock = stockData.find(s => s.id === sub.stockId);
+    return this.rawSubscriptions().map(sub => {
+      const stock = stockById.get(sub.stockId);
       return {
         ...sub,
-        symbol: stock?.symbol || 'UNKNOWN'
+        symbol: stock?.symbol || sub.symbol || 'UNKNOWN'
       };
     });
   });
@@ -85,11 +85,11 @@ export class AppliedIpos implements OnInit {
 
     const query = this.searchQuery().toLowerCase().trim();
     if (query) {
-      filtered = filtered.filter(s => s.symbol.toLowerCase().includes(query));
+      filtered = filtered.filter(sub => sub.symbol.toLowerCase().includes(query));
     }
 
     if (this.selectedStatus() !== 'ALL') {
-      filtered = filtered.filter(s => s.status === this.selectedStatus());
+      filtered = filtered.filter(sub => sub.status === this.selectedStatus());
     }
 
     return filtered;
@@ -122,24 +122,25 @@ export class AppliedIpos implements OnInit {
 
   loadData(): void {
     this.isLoading.set(true);
-    this.stockService.getStocks().subscribe({
-      next: (stocks) => {
+
+    forkJoin({
+      stocks: this.stockService.getStocks(),
+      subscriptions: this.ipoService.getMySubscriptions()
+    }).subscribe({
+      next: ({ stocks, subscriptions }) => {
         this.stocks.set(stocks);
-        this.ipoService.getMySubscriptions().subscribe({
-          next: (subscriptions) => {
-            this.rawSubscriptions.set(subscriptions);
-            this.isLoading.set(false);
-          },
-          error: () => this.isLoading.set(false)
-        });
+        this.rawSubscriptions.set(subscriptions);
+        this.isLoading.set(false);
       },
       error: () => this.isLoading.set(false)
     });
   }
 
   copyId(id: string): void {
-    navigator.clipboard.writeText(id).then(() => {
-      this.toastService.success('Subscription ID copied to clipboard');
-    });
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(id).then(() => {
+        this.toastService.success('Subscription ID copied to clipboard');
+      });
+    }
   }
 }
