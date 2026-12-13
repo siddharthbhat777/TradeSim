@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
@@ -59,6 +59,7 @@ export interface OverviewTimelineItem {
 })
 export class Listing implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router, { optional: true });
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
@@ -216,6 +217,17 @@ export class Listing implements OnInit {
       if (event.type === 'LISTING_REQUEST' && this.companyId()) {
         this.refreshRequestsAndStocks();
       }
+    });
+  }
+
+  onTabChange(tab: 'OVERVIEW' | 'APPROVALS' | 'HISTORY'): void {
+    if (!tab) return;
+    this.activeTab.set(tab);
+    this.router?.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
     });
   }
 

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SegmentedControl } from '../../../shared/components/segmented-control/segmented-control';
 import { OngoingIpos } from './ongoing-ipos/ongoing-ipos';
@@ -24,6 +24,7 @@ export type IpoTab = 'ONGOING' | 'APPLIED' | 'UPCOMING';
 })
 export class Ipo implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   readonly activeTab = signal<IpoTab>('ONGOING');
@@ -54,6 +55,17 @@ export class Ipo implements OnInit {
       if (tab && ['ONGOING', 'APPLIED', 'UPCOMING'].includes(tab)) {
         this.activeTab.set(tab);
       }
+    });
+  }
+
+  onTabChange(tab: IpoTab): void {
+    if (!tab) return;
+    this.activeTab.set(tab);
+    this.router?.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
     });
   }
 }

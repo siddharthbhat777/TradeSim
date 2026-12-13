@@ -401,7 +401,13 @@ export class Auth implements OnInit, OnDestroy {
         this.registerForm.controls.otp.enable();
         this.startOtpTimer();
       },
-      error: () => this.isSendingOtp.set(false)
+      error: (error) => {
+        this.isSendingOtp.set(false);
+        const message = error instanceof HttpErrorResponse
+          ? error.error?.message || 'Failed to send verification code.'
+          : 'Failed to send verification code.';
+        this.toast.danger(message);
+      }
     });
   }
 

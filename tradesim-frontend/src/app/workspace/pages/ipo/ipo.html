@@ -2,8 +2,8 @@
     <div class="ipo-header">
         <h1>IPO Center</h1>
         <div class="ipo-controls">
-            <app-segmented-control [options]="tabOptions()" [(ngModel)]="activeTab" [fullWidth]="true"
-                [required]="true"></app-segmented-control>
+            <app-segmented-control [options]="tabOptions()" [ngModel]="activeTab()"
+                (ngModelChange)="onTabChange($event)" [fullWidth]="true" [required]="true"></app-segmented-control>
         </div>
     </div>
 

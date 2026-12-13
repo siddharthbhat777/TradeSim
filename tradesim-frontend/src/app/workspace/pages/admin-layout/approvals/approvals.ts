@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
@@ -35,6 +35,7 @@ export type ApprovalTab = 'Listing' | 'IPO' | 'Wallet';
 })
 export class Approvals implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router, { optional: true });
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -86,10 +87,11 @@ export class Approvals implements OnInit {
 
   ngOnInit(): void {
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      if (params['type']) {
-        const type = params['type'] as ApprovalTab;
-        if (['Listing', 'IPO', 'Wallet'].includes(type)) {
-          this.tabControl.setValue(type);
+      const type = params['type'] as ApprovalTab;
+      if (type && ['Listing', 'IPO', 'Wallet'].includes(type) && this.tabControl.value !== type) {
+        this.tabControl.setValue(type, { emitEvent: false });
+        if (type === 'IPO') {
+          this.refreshReadyIpos();
         }
       }
     });
@@ -97,6 +99,19 @@ export class Approvals implements OnInit {
     this.tabControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(tab => {
       if (tab === 'IPO') {
         this.refreshReadyIpos();
+      }
+      const currentParam = this.route.snapshot?.queryParamMap?.get('type');
+      const hasSubTab = Boolean(this.route.snapshot?.queryParamMap?.get('subTab'));
+      if (currentParam !== tab || (tab !== 'IPO' && hasSubTab)) {
+        this.router?.navigate([], {
+          relativeTo: this.route,
+          queryParams: {
+            type: tab,
+            ...(tab !== 'IPO' ? { subTab: null } : {})
+          },
+          queryParamsHandling: 'merge',
+          replaceUrl: true
+        });
       }
     });
 
@@ -111,8 +126,8 @@ export class Approvals implements OnInit {
 
   refreshReadyIpos(): void {
     this.ipoService.getReadyIpos().subscribe(readyIpos => {
-      readyIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      this.iposReady.set(readyIpos);
+      const sorted = [...readyIpos].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      this.iposReady.set(sorted);
     });
   }
 
@@ -128,24 +143,12 @@ export class Approvals implements OnInit {
       users: this.userService.getAllUsers()
     }).subscribe({
       next: ({ listings, pendingIpos, readyIpos, wallets, users }) => {
-        listings.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        pendingIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        readyIpos.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        wallets.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-        this.listings.set(listings);
-        this.iposPending.set(pendingIpos);
-        this.iposReady.set(readyIpos);
-        this.wallets.set(wallets);
+        this.listings.set([...listings].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        this.iposPending.set([...pendingIpos].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        this.iposReady.set([...readyIpos].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        this.wallets.set([...wallets].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
         this.users.set(users);
         this.isLoading.set(false);
-
-        const typeParam = this.route.snapshot.queryParamMap.get('type') as ApprovalTab;
-        if (showLoader && typeParam && ['Listing', 'IPO', 'Wallet'].includes(typeParam)) {
-          setTimeout(() => {
-            this.tabControl.setValue(typeParam);
-          }, 0);
-        }
       },
       error: () => {
         this.isLoading.set(false);

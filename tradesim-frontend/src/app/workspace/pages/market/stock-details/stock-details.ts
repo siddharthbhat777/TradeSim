@@ -190,13 +190,14 @@ export class StockDetails implements OnInit {
   }
 
   loadStock(id: string): void {
-    this.isLoading.set(true);
-
     const navState = history.state;
-    if (navState && navState.stock && navState.stock.id === id) {
+    const hasNavStock = Boolean(navState && navState.stock && navState.stock.id === id);
+
+    if (hasNavStock) {
       this.stock.set(navState.stock);
       this.isLoading.set(false);
-      return;
+    } else {
+      this.isLoading.set(true);
     }
 
     this.stockService.getStock(id).subscribe({
@@ -206,8 +207,10 @@ export class StockDetails implements OnInit {
       },
       error: () => {
         this.isLoading.set(false);
-        this.toastService.danger('Failed to load stock details.');
-        this.onBack();
+        if (!hasNavStock) {
+          this.toastService.danger('Failed to load stock details.');
+          this.onBack();
+        }
       }
     });
   }
@@ -239,6 +242,14 @@ export class StockDetails implements OnInit {
   }
 
   onBack(): void {
+    const exchangeId = this.stock()?.exchangeId;
+    if (exchangeId) {
+      this.router.navigate(['../'], {
+        relativeTo: this.route,
+        queryParams: { exchange: exchangeId }
+      });
+      return;
+    }
     this.router.navigate(['../'], { relativeTo: this.route });
   }
 

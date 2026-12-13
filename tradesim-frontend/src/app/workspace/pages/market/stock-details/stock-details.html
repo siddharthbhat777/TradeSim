@@ -47,12 +47,15 @@
 
                 <app-card variant="surface">
                     <span class="stat-label">Market Cap</span>
-                    <strong class="stat-value">{{ s.marketCap | formatCurrency:s.currency:'currency':0 }}</strong>
+                    <strong class="stat-value stat-value--numeric"
+                        [title]="s.marketCap | formatCurrency:s.currency:'currency':0">
+                        {{ s.marketCap | formatCurrency:s.currency:'currency':2:true }}
+                    </strong>
                 </app-card>
 
                 <app-card variant="surface">
                     <span class="stat-label">Day Volume</span>
-                    <strong class="stat-value">{{ s.dayVolume | number }}</strong>
+                    <strong class="stat-value stat-value--numeric">{{ s.dayVolume | number }}</strong>
                 </app-card>
 
                 <app-card variant="surface">

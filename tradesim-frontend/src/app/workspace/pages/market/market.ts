@@ -282,6 +282,21 @@ export class Market implements OnInit {
         return;
       }
 
+      this.exchangeService.selectedMarketExchangeId?.set(exchangeId);
+
+      const selectedExchange = untracked(() => this.exchanges()).find(exchange => exchange.id === exchangeId);
+      if (selectedExchange) {
+        const currentParam = this.route.snapshot?.queryParamMap?.get('exchange');
+        if (currentParam !== selectedExchange.code) {
+          this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { exchange: selectedExchange.code },
+            queryParamsHandling: 'merge',
+            replaceUrl: true
+          });
+        }
+      }
+
       const subscription = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe(data => {
         this.indices.set(data);
         this.selectedIndexId.set(data.length > 0 ? data[0].id : null);
@@ -350,10 +365,23 @@ export class Market implements OnInit {
   }
 
   ngOnInit(): void {
+    const exchangeParam = this.route.snapshot?.queryParamMap?.get('exchange');
+
     this.exchangeService.getExchanges().subscribe(data => {
       this.exchanges.set(data);
       if (data.length > 0) {
-        this.selectedExchangeId.set(data[0].id);
+        const matchedFromQuery = exchangeParam
+          ? data.find(exchange =>
+            exchange.code.toLowerCase() === exchangeParam.toLowerCase() ||
+            exchange.id === exchangeParam
+          )
+          : undefined;
+        const savedExchangeId = this.exchangeService.selectedMarketExchangeId?.() ?? null;
+        const matchedFromState = savedExchangeId
+          ? data.find(exchange => exchange.id === savedExchangeId)
+          : undefined;
+        const initialExchange = matchedFromQuery ?? matchedFromState ?? data[0];
+        this.selectedExchangeId.set(initialExchange.id);
       }
     });
 

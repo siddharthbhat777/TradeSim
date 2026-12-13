@@ -13,11 +13,13 @@
         <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="profile-form">
             <div class="form-grid">
                 <app-input label="Full Name" [errorMessages]="commonErrorMessages">
-                    <input appInput type="text" formControlName="fullName" autocomplete="name" />
+                    <input appInput type="text" formControlName="fullName" autocomplete="name"
+                        placeholder="Enter your full name" />
                 </app-input>
 
                 <app-input label="Linked Bank Name" [errorMessages]="commonErrorMessages">
-                    <input appInput type="text" formControlName="linkedBankName" />
+                    <input appInput type="text" formControlName="linkedBankName"
+                        placeholder="e.g. HDFC Bank, ICICI Bank" />
                 </app-input>
             </div>
 
@@ -33,7 +35,7 @@
             <div class="email-row">
                 <app-input label="Email Address" [errorMessages]="commonErrorMessages">
                     <input appInput type="email" formControlName="email" autocomplete="email"
-                        (input)="clearServerError(emailForm.controls.email)" />
+                        placeholder="name@example.com" (input)="clearServerError(emailForm.controls.email)" />
                 </app-input>
 
                 @if (!emailOtpActive()) {
@@ -53,7 +55,8 @@
 
                 <app-input label="OTP" [errorMessages]="otpErrorMessages">
                     <input appInput type="text" inputmode="numeric" maxlength="6" formControlName="otp"
-                        autocomplete="one-time-code" (input)="clearServerError(emailForm.controls.otp)" />
+                        autocomplete="one-time-code" placeholder="Enter 6-digit OTP"
+                        (input)="clearServerError(emailForm.controls.otp)" />
                 </app-input>
 
                 <div class="inline-actions">
@@ -134,17 +137,20 @@
         <form [formGroup]="standardPasswordForm" (ngSubmit)="changePassword()" class="form-stack">
             <app-input label="Current Password" [errorMessages]="commonErrorMessages">
                 <input appInput type="password" formControlName="currentPassword" autocomplete="current-password"
+                    placeholder="Enter current password"
                     (input)="clearServerError(standardPasswordForm.controls.currentPassword)" />
             </app-input>
 
             <app-input label="New Password" [errorMessages]="passwordErrorMessages">
-                <input appInput type="password" formControlName="newPassword" autocomplete="new-password" />
+                <input appInput type="password" formControlName="newPassword" autocomplete="new-password"
+                    placeholder="Min 8 chars, 1 uppercase, 1 number, 1 special" />
             </app-input>
 
             <app-input label="Confirm New Password"
                 [errorText]="standardPasswordForm.hasError('passwordMismatch') && standardPasswordForm.controls.confirmPassword.touched ? 'Passwords do not match.' : ''"
                 [errorMessages]="commonErrorMessages">
                 <input appInput type="password" formControlName="confirmPassword" autocomplete="new-password"
+                    placeholder="Re-enter new password"
                     [appInputInvalid]="standardPasswordForm.hasError('passwordMismatch') && standardPasswordForm.controls.confirmPassword.touched" />
             </app-input>
 
@@ -175,17 +181,20 @@
 
                 <app-input label="OTP" [errorMessages]="otpErrorMessages">
                     <input appInput type="text" inputmode="numeric" maxlength="6" formControlName="otp"
-                        autocomplete="one-time-code" (input)="clearServerError(forgotPasswordForm.controls.otp)" />
+                        autocomplete="one-time-code" placeholder="Enter 6-digit OTP"
+                        (input)="clearServerError(forgotPasswordForm.controls.otp)" />
                 </app-input>
 
                 <app-input label="New Password" [errorMessages]="passwordErrorMessages">
-                    <input appInput type="password" formControlName="newPassword" autocomplete="new-password" />
+                    <input appInput type="password" formControlName="newPassword" autocomplete="new-password"
+                        placeholder="Min 8 chars, 1 uppercase, 1 number, 1 special" />
                 </app-input>
 
                 <app-input label="Confirm New Password"
                     [errorText]="forgotPasswordForm.hasError('passwordMismatch') && forgotPasswordForm.controls.confirmPassword.touched ? 'Passwords do not match.' : ''"
                     [errorMessages]="commonErrorMessages">
                     <input appInput type="password" formControlName="confirmPassword" autocomplete="new-password"
+                        placeholder="Re-enter new password"
                         [appInputInvalid]="forgotPasswordForm.hasError('passwordMismatch') && forgotPasswordForm.controls.confirmPassword.touched" />
                 </app-input>
 
@@ -232,7 +241,7 @@
 
         <app-input label="Current Password" [errorMessages]="commonErrorMessages">
             <input appInput type="password" formControlName="password" autocomplete="current-password"
-                (input)="clearServerError(balanceForm.controls.password)" />
+                placeholder="Enter current password" (input)="clearServerError(balanceForm.controls.password)" />
         </app-input>
 
         <div class="modal-actions">
@@ -256,7 +265,7 @@
 
         <app-input label="Current Password" [errorMessages]="commonErrorMessages">
             <input appInput type="password" formControlName="password" autocomplete="current-password"
-                (input)="clearServerError(deactivateForm.controls.password)" />
+                placeholder="Enter current password" (input)="clearServerError(deactivateForm.controls.password)" />
         </app-input>
 
         <div class="modal-actions modal-actions--deactivate">

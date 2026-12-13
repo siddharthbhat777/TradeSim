@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Card } from '../../../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../../../shared/components/table/table';
 import { Badge } from '../../../../../shared/components/badge/badge';
@@ -16,6 +18,8 @@ import { FormatCurrencyPipe } from '../../../../../shared/pipes/format-currency-
 import { TimeAgoPipe } from '../../../../../shared/pipes/time-ago-pipe';
 import { IpoService } from '../../../../../services/ipo/ipo-service';
 import { IpoOfferResponse } from '../../../../../models/ipo';
+
+export type IpoApprovalSubTab = 'PENDING' | 'READY';
 
 @Component({
   selector: 'app-ipo-approvals',
@@ -54,13 +58,16 @@ export class IpoApprovals {
   private readonly toast = inject(ToastService);
   private readonly dialog = inject(DialogService);
   private readonly ipoService = inject(IpoService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
 
   private hasResolvedInitialTab = false;
 
   readonly isProcessing = signal(false);
-  readonly activeTab = signal<'PENDING' | 'READY'>('PENDING');
+  readonly activeTab = signal<IpoApprovalSubTab>('PENDING');
 
-  readonly tabOptions = computed<SegmentOption<'PENDING' | 'READY'>[]>(() => [
+  readonly tabOptions = computed<SegmentOption<IpoApprovalSubTab>[]>(() => [
     { label: 'Pending Review', value: 'PENDING', badgeCount: this.pendingData().length },
     { label: 'Ready for Allotment', value: 'READY', badgeCount: this.readyData().length }
   ]);
@@ -92,6 +99,22 @@ export class IpoApprovals {
   });
 
   constructor() {
+    const initialSubTab = this.parseSubTab(this.route?.snapshot?.queryParamMap?.get('subTab'));
+    if (initialSubTab) {
+      this.activeTab.set(initialSubTab);
+      this.hasResolvedInitialTab = true;
+    }
+
+    this.route?.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      const subTab = this.parseSubTab(params['subTab']);
+      if (subTab) {
+        this.hasResolvedInitialTab = true;
+        if (this.activeTab() !== subTab) {
+          this.activeTab.set(subTab);
+        }
+      }
+    });
+
     effect(() => {
       const loading = this.isLoading();
       const pendingCount = this.pendingData().length;
@@ -110,11 +133,24 @@ export class IpoApprovals {
     });
   }
 
-  onTabChange(tab: 'PENDING' | 'READY'): void {
+  onTabChange(tab: IpoApprovalSubTab): void {
+    if (!tab) return;
     this.hasResolvedInitialTab = true;
     this.activeTab.set(tab);
     if (tab === 'READY') {
       this.readyTabSelected.emit();
+    }
+
+    if (this.router && this.route) {
+      const currentParam = this.parseSubTab(this.route.snapshot?.queryParamMap?.get('subTab'));
+      if (currentParam !== tab) {
+        this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { subTab: tab },
+          queryParamsHandling: 'merge',
+          replaceUrl: true
+        });
+      }
     }
   }
 
@@ -191,5 +227,11 @@ export class IpoApprovals {
       },
       error: () => this.isProcessing.set(false)
     });
+  }
+
+  private parseSubTab(value: string | null | undefined): IpoApprovalSubTab | null {
+    if (!value) return null;
+    const normalized = value.toUpperCase();
+    return normalized === 'PENDING' || normalized === 'READY' ? normalized : null;
   }
 }

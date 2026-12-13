@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { of, Subscription, timer } from 'rxjs';
@@ -270,8 +271,12 @@ export class Companies implements OnInit {
         this.startOtpTimer();
         this.toast.success('Verification code sent to representative email.');
       },
-      error: () => {
+      error: (error) => {
         this.isSendingOtp.set(false);
+        const message = error instanceof HttpErrorResponse
+          ? error.error?.message || 'Failed to send verification code.'
+          : 'Failed to send verification code.';
+        this.toast.danger(message);
       }
     });
   }

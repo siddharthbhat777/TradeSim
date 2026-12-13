@@ -83,7 +83,7 @@
     </div>
 
     @if (hoveredCandle(); as active) {
-    <div class="chart-tooltip" [style.left.px]="tooltipX()" [style.top.px]="tooltipY()">
+    <div class="chart-tooltip" #tooltip [style.left.px]="tooltipX()" [style.top.px]="tooltipY()">
         <div class="tooltip-header">{{ active.data.time | date:'MMM dd, yyyy - HH:mm' }}</div>
         <div class="tooltip-grid">
             <span class="label">O:</span> <span class="value">{{ active.data.open |

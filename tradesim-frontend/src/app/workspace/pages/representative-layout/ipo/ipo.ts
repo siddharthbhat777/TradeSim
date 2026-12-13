@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { DatePipe, DecimalPipe, SlicePipe } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, of } from 'rxjs';
@@ -50,6 +50,7 @@ import { IpoOfferResponse, IpoSubscriptionResponse } from '../../../../models/ip
 })
 export class Ipo implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router, { optional: true });
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
@@ -158,6 +159,17 @@ export class Ipo implements OnInit {
       if (event.type === 'IPO_REQUEST' && this.companyId()) {
         this.refreshOffersAndStocks();
       }
+    });
+  }
+
+  onTabChange(tab: 'OVERVIEW' | 'SUBSCRIPTIONS' | 'HISTORY'): void {
+    if (!tab) return;
+    this.activeTab.set(tab);
+    this.router?.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
     });
   }
 

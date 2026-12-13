@@ -46,10 +46,11 @@ export interface XAxisTick {
 })
 export class CandlestickChart implements OnDestroy {
   private readonly document = inject(DOCUMENT);
-  private readonly el = inject(ElementRef);
+  private readonly hostElement = inject(ElementRef);
   private placeholder?: Comment;
 
   private readonly chartBodyRef = viewChild<ElementRef<HTMLDivElement>>('chartBody');
+  private readonly tooltipRef = viewChild<ElementRef<HTMLDivElement>>('tooltip');
 
   readonly data = input.required<CandlestickData[]>();
   readonly width = input<number | string>('100%');
@@ -90,7 +91,7 @@ export class CandlestickChart implements OnDestroy {
       const bodyEl = this.chartBodyRef()?.nativeElement;
       if (!bodyEl) return;
 
-      const ro = new ResizeObserver(entries => {
+      const observer = new ResizeObserver(entries => {
         const { width, height } = entries[0].contentRect;
         if (width > 0 && height > 0) {
           this.currentSvgWidth.set(width);
@@ -98,29 +99,29 @@ export class CandlestickChart implements OnDestroy {
         }
       });
 
-      ro.observe(bodyEl);
-      onCleanup(() => ro.disconnect());
+      observer.observe(bodyEl);
+      onCleanup(() => observer.disconnect());
     });
   }
 
-  onEscape() {
+  onEscape(): void {
     if (this.isFullScreen()) {
       this.toggleFullScreen();
     }
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.document.body.style.overflow = '';
     if (this.placeholder && this.placeholder.parentNode) {
-      this.placeholder.parentNode.insertBefore(this.el.nativeElement, this.placeholder);
+      this.placeholder.parentNode.insertBefore(this.hostElement.nativeElement, this.placeholder);
       this.placeholder.remove();
     }
   }
 
   readonly effectiveData = computed(() => {
     const allData = this.data();
-    const tf = this.selectedTimeframe();
-    return allData.slice(-tf);
+    const timeframe = this.selectedTimeframe();
+    return allData.slice(-timeframe);
   });
 
   readonly viewBox = computed(() => `0 0 ${this.currentSvgWidth()} ${this.currentSvgHeight()}`);
@@ -171,10 +172,10 @@ export class CandlestickChart implements OnDestroy {
     if (items.length > 0) {
       const numTicks = Math.min(items.length, this.isFullScreen() ? Math.floor(w / 100) : 6);
       for (let i = 0; i < numTicks; i++) {
-        const dataIndex = Math.floor(i * (items.length - 1) / Math.max(1, numTicks - 1));
+        const dataIndex = Math.floor((i * (items.length - 1)) / Math.max(1, numTicks - 1));
         const item = items[dataIndex];
         const xStep = drawWidth / items.length;
-        const x = this.paddingLeft + (dataIndex * xStep) + (xStep / 2);
+        const x = this.paddingLeft + dataIndex * xStep + xStep / 2;
         ticks.push({ label: item.time, x });
       }
     }
@@ -210,7 +211,7 @@ export class CandlestickChart implements OnDestroy {
 
       return {
         data: candle,
-        x: this.paddingLeft + (index * xStep) + (xStep / 2),
+        x: this.paddingLeft + index * xStep + xStep / 2,
         yHigh,
         topWickY2: bodyY,
         bottomWickY1: bodyY + bodyHeight,
@@ -222,19 +223,19 @@ export class CandlestickChart implements OnDestroy {
     });
   });
 
-  toggleFullScreen() {
-    this.isFullScreen.update(v => !v);
+  toggleFullScreen(): void {
+    this.isFullScreen.update(active => !active);
     this.hoveredCandle.set(null);
 
     if (this.isFullScreen()) {
       this.document.body.style.overflow = 'hidden';
       this.placeholder = this.document.createComment('chart-fs-placeholder');
-      this.el.nativeElement.parentNode?.insertBefore(this.placeholder, this.el.nativeElement);
-      this.document.body.appendChild(this.el.nativeElement);
+      this.hostElement.nativeElement.parentNode?.insertBefore(this.placeholder, this.hostElement.nativeElement);
+      this.document.body.appendChild(this.hostElement.nativeElement);
     } else {
       this.document.body.style.overflow = '';
       if (this.placeholder && this.placeholder.parentNode) {
-        this.placeholder.parentNode.insertBefore(this.el.nativeElement, this.placeholder);
+        this.placeholder.parentNode.insertBefore(this.hostElement.nativeElement, this.placeholder);
         this.placeholder.remove();
         this.placeholder = undefined;
       }
@@ -244,15 +245,33 @@ export class CandlestickChart implements OnDestroy {
   protected onMouseMove(event: MouseEvent, candle: RenderedCandle): void {
     this.hoveredCandle.set(candle);
 
-    let tX = event.clientX + 15;
-    let tY = event.clientY + 15;
+    const offset = 14;
+    const edgeMargin = 8;
+    const bodyRect = this.chartBodyRef()?.nativeElement.getBoundingClientRect();
+    const tooltipEl = this.tooltipRef()?.nativeElement;
 
-    if (tX + 180 > window.innerWidth) {
-      tX = event.clientX - 195;
+    const tooltipWidth = tooltipEl?.offsetWidth || 220;
+    const tooltipHeight = tooltipEl?.offsetHeight || 140;
+
+    const leftBound = bodyRect ? Math.max(bodyRect.left, 0) + edgeMargin : edgeMargin;
+    const rightBound = bodyRect ? Math.min(bodyRect.right, window.innerWidth) - edgeMargin : window.innerWidth - edgeMargin;
+    const topBound = bodyRect ? Math.max(bodyRect.top, 0) + edgeMargin : edgeMargin;
+    const bottomBound = bodyRect ? Math.min(bodyRect.bottom, window.innerHeight) - edgeMargin : window.innerHeight - edgeMargin;
+
+    let posX = event.clientX + offset;
+    if (posX + tooltipWidth > rightBound) {
+      posX = event.clientX - tooltipWidth - offset;
     }
+    posX = Math.max(leftBound, Math.min(posX, rightBound - tooltipWidth));
 
-    this.tooltipX.set(tX);
-    this.tooltipY.set(tY);
+    let posY = event.clientY + offset;
+    if (posY + tooltipHeight > bottomBound) {
+      posY = event.clientY - tooltipHeight - offset;
+    }
+    posY = Math.max(topBound, Math.min(posY, bottomBound - tooltipHeight));
+
+    this.tooltipX.set(posX);
+    this.tooltipY.set(posY);
   }
 
   protected onMouseLeave(): void {
