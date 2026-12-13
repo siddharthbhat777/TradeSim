@@ -44,16 +44,15 @@ public class RetailNoiseStrategy implements TradingBotStrategy {
         }
 
         double buyProbability = switch (config.getMarketRegime()) {
-            case BULL_RUN -> 0.75;
-            case FLASH_CRASH -> 0.25;
-            case HIGH_VOLATILITY -> 0.50;
-            case NORMAL -> 0.52;
+            case BULL_RUN -> 0.68;
+            case FLASH_CRASH -> 0.32;
+            case HIGH_VOLATILITY, NORMAL -> 0.50;
         };
 
         OrderSide side = rng.nextDouble() < buyProbability ? OrderSide.BUY : OrderSide.SELL;
 
         if (side == OrderSide.SELL && account.availableShares() <= 0) {
-            side = OrderSide.BUY;
+            return;
         }
 
         int maxQty = Math.max(4, bot.getMaxOrderQuantity());
@@ -68,7 +67,7 @@ public class RetailNoiseStrategy implements TradingBotStrategy {
             }
         }
 
-        boolean useMarketOrder = rng.nextDouble() < 0.60;
+        boolean useMarketOrder = rng.nextDouble() < 0.35;
 
         if (side == OrderSide.BUY) {
             if (book.bestAsk() == null) {
@@ -89,7 +88,7 @@ public class RetailNoiseStrategy implements TradingBotStrategy {
                         config.isIgnoreMarketHours()
                 );
             } else {
-                double noise = rng.nextDouble(-0.001, 0.003);
+                double noise = rng.nextDouble(-0.0015, 0.0015);
                 BigDecimal limitPrice = BotPricingUtil.clampToPriceBand(
                         stock,
                         book.bestAsk().multiply(BigDecimal.valueOf(1.0 + noise))
@@ -127,7 +126,7 @@ public class RetailNoiseStrategy implements TradingBotStrategy {
                         config.isIgnoreMarketHours()
                 );
             } else {
-                double noise = rng.nextDouble(-0.003, 0.001);
+                double noise = rng.nextDouble(-0.0015, 0.0015);
                 BigDecimal limitPrice = BotPricingUtil.clampToPriceBand(
                         stock,
                         book.bestBid().multiply(BigDecimal.valueOf(1.0 + noise))

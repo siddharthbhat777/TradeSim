@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription, timer, of } from 'rxjs';
@@ -7,12 +6,12 @@ import { catchError } from 'rxjs/operators';
 import { AuthService } from '../../../services/auth/auth-service';
 import { ForexService } from '../../../services/forex/forex-service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
-import { AuthStatus } from '../../../constants/auth';
+import { AuthStatus, OtpPurpose } from '../../../constants/auth';
 import { RegisterRequest } from '../../../models/register-request';
 import { LoginRequest } from '../../../models/login-request';
 import { Country } from '../../../models/forex';
 
-const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$\%^&*]).{8,}$/;
+const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*]).{8,}$/;
 
 const passwordMatchValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
   const password = control.get('password');
@@ -22,13 +21,13 @@ const passwordMatchValidator: ValidatorFn = (control: AbstractControl): Validati
 
 @Component({
   selector: 'app-auth',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './auth.html',
   styleUrl: './auth.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Auth implements OnInit, OnDestroy {
-  showAuth = output();
+  readonly showAuth = output();
 
   readonly authStatus = AuthStatus;
   readonly currentAuthStatus = signal<AuthStatus>(AuthStatus.Login);
@@ -53,7 +52,7 @@ export class Auth implements OnInit, OnDestroy {
   readonly countrySearchQuery = signal('');
   readonly activeCountryDropdownIndex = signal(-1);
 
-  readonly supportedCurrencies = signal<{ label: string, value: string }[]>([]);
+  readonly supportedCurrencies = signal<{ label: string; value: string }[]>([]);
   readonly isCurrencyDropdownOpen = signal(false);
   readonly isCurrencyDropdownUp = signal(false);
   readonly activeDropdownIndex = signal(-1);
@@ -101,7 +100,7 @@ export class Auth implements OnInit, OnDestroy {
 
   readonly loginForm = this.fb.group({
     usernameOrEmail: ['', Validators.required],
-    password: ['', Validators.required],
+    password: ['', Validators.required]
   });
 
   loginSubmit() {
@@ -242,13 +241,14 @@ export class Auth implements OnInit, OnDestroy {
         this.activeCountryDropdownIndex.update(i => Math.max(i - 1, 0));
         this.scrollToActiveOption('.country-options-list', '.custom-dropdown-option.active');
         break;
-      case 'Enter':
+      case 'Enter': {
         event.preventDefault();
         const active = this.activeCountryDropdownIndex();
         if (active >= 0 && active <= maxIdx) {
           this.selectCountry(items[active]);
         }
         break;
+      }
       case 'Escape':
         event.preventDefault();
         this.closeCountryDropdown();
@@ -273,7 +273,7 @@ export class Auth implements OnInit, OnDestroy {
           if (parsed && parsed.currency) {
             resolvedCurrency = parsed.currency;
           }
-        } catch (e) {
+        } catch {
           resolvedCurrency = res;
         }
       }
@@ -352,13 +352,14 @@ export class Auth implements OnInit, OnDestroy {
         this.activeDropdownIndex.update(i => Math.max(i - 1, 0));
         this.scrollToActiveOption('.currency-options-list', '.custom-dropdown-option.active');
         break;
-      case 'Enter':
+      case 'Enter': {
         event.preventDefault();
         const active = this.activeDropdownIndex();
         if (active >= 0 && active <= maxIdx) {
           this.selectCurrency(this.supportedCurrencies()[active].value);
         }
         break;
+      }
       case 'Escape':
         event.preventDefault();
         this.closeCurrencyDropdown();
@@ -391,7 +392,7 @@ export class Auth implements OnInit, OnDestroy {
     }
 
     this.isSendingOtp.set(true);
-    this.authService.requestOtp({ email: emailControl.value, purpose: 'REGISTRATION' as any }).subscribe({
+    this.authService.requestOtp({ email: emailControl.value, purpose: OtpPurpose.REGISTRATION }).subscribe({
       next: () => {
         this.isSendingOtp.set(false);
         this.isOtpSent.set(true);
@@ -400,7 +401,13 @@ export class Auth implements OnInit, OnDestroy {
         this.registerForm.controls.otp.enable();
         this.startOtpTimer();
       },
-      error: () => this.isSendingOtp.set(false)
+      error: (error) => {
+        this.isSendingOtp.set(false);
+        const message = error instanceof HttpErrorResponse
+          ? error.error?.message || 'Failed to send verification code.'
+          : 'Failed to send verification code.';
+        this.toast.danger(message);
+      }
     });
   }
 

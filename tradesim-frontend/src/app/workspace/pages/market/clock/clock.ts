@@ -1,65 +1,58 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, OnDestroy, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { ExchangeService } from '../../../../services/exchange/exchange-service';
 import { Badge } from '../../../../shared/components/badge/badge';
-import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-clock',
-  imports: [CommonModule, Badge],
+  imports: [DatePipe, Badge],
   templateUrl: './clock.html',
   styleUrl: './clock.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Clock implements OnDestroy {
-  exchangeId = input<string | null>(null);
+export class Clock {
+  readonly exchangeId = input<string | null>(null);
 
-  private exchangeService = inject(ExchangeService);
+  private readonly exchangeService = inject(ExchangeService);
 
-  currentTime = signal<Date | null>(null);
-  timezone = signal<string>('');
-  isOpen = signal<boolean>(false);
-  isLoaded = signal<boolean>(false);
-
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private apiSub?: Subscription;
+  readonly currentTime = signal<Date | null>(null);
+  readonly timezone = signal<string>('');
+  readonly isOpen = signal<boolean>(false);
+  readonly isLoaded = signal<boolean>(false);
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const id = this.exchangeId();
-      this.cleanup();
       this.isLoaded.set(false);
 
-      if (id) {
-        this.apiSub = this.exchangeService.getMarketClock(id).subscribe({
-          next: (res) => {
-            this.currentTime.set(new Date(res.currentInstant));
-            this.timezone.set(res.timezone);
-            this.isOpen.set(res.marketOpenNow);
-            this.isLoaded.set(true);
-
-            this.timer = setInterval(() => {
-              this.currentTime.update(d => (d ? new Date(d.getTime() + 1000) : null));
-            }, 1000);
-          },
-          error: () => {
-            this.isLoaded.set(false);
-          }
-        });
+      if (!id) {
+        return;
       }
+
+      let intervalId: ReturnType<typeof setInterval> | null = null;
+
+      const subscription = this.exchangeService.getMarketClock(id).subscribe({
+        next: (clock) => {
+          this.currentTime.set(new Date(clock.currentInstant));
+          this.timezone.set(clock.timezone);
+          this.isOpen.set(clock.marketOpenNow);
+          this.isLoaded.set(true);
+
+          intervalId = setInterval(() => {
+            this.currentTime.update(date => (date ? new Date(date.getTime() + 1000) : null));
+          }, 1000);
+        },
+        error: () => {
+          this.isLoaded.set(false);
+        }
+      });
+
+      onCleanup(() => {
+        subscription.unsubscribe();
+        if (intervalId) {
+          clearInterval(intervalId);
+        }
+      });
     });
-  }
-
-  ngOnDestroy(): void {
-    this.cleanup();
-  }
-
-  private cleanup(): void {
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
-    if (this.apiSub) {
-      this.apiSub.unsubscribe();
-    }
   }
 }

@@ -25,6 +25,7 @@ public class BotMarketMemory {
 
     private final StockCandleRepository stockCandleRepository;
     private final Map<UUID, Deque<BigDecimal>> priceHistory = new ConcurrentHashMap<>();
+    private final Map<UUID, BigDecimal> anchorPrices = new ConcurrentHashMap<>();
 
     public void recordPrice(UUID stockId, BigDecimal price) {
         if (stockId == null || price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
@@ -32,12 +33,23 @@ public class BotMarketMemory {
         }
 
         Deque<BigDecimal> window = getOrBootstrapWindow(stockId);
+        anchorPrices.putIfAbsent(stockId, price);
+
         synchronized (window) {
             window.addLast(price);
             while (window.size() > MAX_WINDOW) {
                 window.removeFirst();
             }
         }
+    }
+
+    public BigDecimal anchorPrice(UUID stockId, BigDecimal fallback) {
+        if (stockId == null) {
+            return fallback;
+        }
+        getOrBootstrapWindow(stockId);
+        BigDecimal anchor = anchorPrices.get(stockId);
+        return anchor != null && anchor.compareTo(BigDecimal.ZERO) > 0 ? anchor : fallback;
     }
 
     public BigDecimal movingAverage(UUID stockId, int periods, BigDecimal fallback) {
@@ -92,13 +104,32 @@ public class BotMarketMemory {
                     )
             );
             Collections.reverse(recent);
+
+            List<BigDecimal> validCloses = new ArrayList<>();
             for (StockCandle candle : recent) {
                 if (candle.getClose() != null && candle.getClose().compareTo(BigDecimal.ZERO) > 0) {
                     deque.addLast(candle.getClose());
+                    validCloses.add(candle.getClose());
                 }
+            }
+
+            if (!validCloses.isEmpty()) {
+                anchorPrices.putIfAbsent(id, computeMedian(validCloses));
             }
             return deque;
         });
+    }
+
+    private BigDecimal computeMedian(List<BigDecimal> values) {
+        List<BigDecimal> sorted = new ArrayList<>(values);
+        Collections.sort(sorted);
+        int size = sorted.size();
+        if (size % 2 == 1) {
+            return sorted.get(size / 2);
+        }
+        return sorted.get((size / 2) - 1)
+                .add(sorted.get(size / 2))
+                .divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP);
     }
 
     private List<BigDecimal> snapshot(UUID stockId) {

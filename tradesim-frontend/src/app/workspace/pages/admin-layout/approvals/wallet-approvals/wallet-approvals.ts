@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { SlicePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { Card } from '../../../../../shared/components/card/card';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../../../shared/components/table/table';
 import { Badge } from '../../../../../shared/components/badge/badge';
@@ -20,9 +20,9 @@ import { TimeAgoPipe } from '../../../../../shared/pipes/time-ago-pipe';
 @Component({
   selector: 'app-wallet-approvals',
   imports: [
-    CommonModule,
+    SlicePipe,
     ReactiveFormsModule,
-    RouterModule,
+    RouterLink,
     Card,
     Table,
     TableCellDirective,
@@ -52,6 +52,10 @@ export class WalletApprovals {
 
   readonly isProcessing = signal(false);
 
+  private readonly userMap = computed(() =>
+    new Map(this.users().map((user): [string, UserListResponse] => [user.id, user]))
+  );
+
   readonly columns = signal<TableColumn<Wallet>[]>([
     { key: 'userId', header: 'User ID' },
     { key: 'userName', header: 'User Name' },
@@ -68,7 +72,7 @@ export class WalletApprovals {
   });
 
   getUserDetails(userId: string): UserListResponse | undefined {
-    return this.users().find(u => u.id === userId);
+    return this.userMap().get(userId);
   }
 
   confirmApprove(id: string): void {

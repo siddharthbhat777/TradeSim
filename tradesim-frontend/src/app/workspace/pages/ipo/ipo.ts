@@ -1,7 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SegmentedControl } from '../../../shared/components/segmented-control/segmented-control';
 import { OngoingIpos } from './ongoing-ipos/ongoing-ipos';
@@ -13,7 +12,6 @@ export type IpoTab = 'ONGOING' | 'APPLIED' | 'UPCOMING';
 @Component({
   selector: 'app-ipo',
   imports: [
-    CommonModule,
     FormsModule,
     SegmentedControl,
     OngoingIpos,
@@ -24,24 +22,31 @@ export type IpoTab = 'ONGOING' | 'APPLIED' | 'UPCOMING';
   styleUrl: './ipo.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Ipo implements OnInit, OnDestroy {
+export class Ipo implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   readonly activeTab = signal<IpoTab>('ONGOING');
   readonly isMobile = signal<boolean>(false);
 
-  private mediaQueryList: MediaQueryList;
-  private mediaQueryListener: (e: MediaQueryListEvent) => void;
+  readonly tabOptions = computed(() => {
+    const mobile = this.isMobile();
+    return [
+      { label: mobile ? 'Ongoing' : 'Ongoing IPOs', value: 'ONGOING' },
+      { label: mobile ? 'Applied' : 'My Applications', value: 'APPLIED' },
+      { label: mobile ? 'Upcoming' : 'Upcoming IPOs', value: 'UPCOMING' }
+    ];
+  });
 
   constructor() {
-    this.mediaQueryList = window.matchMedia('(max-width: 768px)');
-    this.isMobile.set(this.mediaQueryList.matches);
-
-    this.mediaQueryListener = (e: MediaQueryListEvent) => {
-      this.isMobile.set(e.matches);
-    };
-    this.mediaQueryList.addEventListener('change', this.mediaQueryListener);
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mediaQueryList = window.matchMedia('(max-width: 768px)');
+      this.isMobile.set(mediaQueryList.matches);
+      const listener = (event: MediaQueryListEvent) => this.isMobile.set(event.matches);
+      mediaQueryList.addEventListener('change', listener);
+      this.destroyRef.onDestroy(() => mediaQueryList.removeEventListener('change', listener));
+    }
   }
 
   ngOnInit(): void {
@@ -53,16 +58,14 @@ export class Ipo implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void {
-    this.mediaQueryList.removeEventListener('change', this.mediaQueryListener);
+  onTabChange(tab: IpoTab): void {
+    if (!tab) return;
+    this.activeTab.set(tab);
+    this.router?.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
   }
-
-  readonly tabOptions = computed(() => {
-    const mobile = this.isMobile();
-    return [
-      { label: mobile ? 'Ongoing' : 'Ongoing IPOs', value: 'ONGOING' },
-      { label: mobile ? 'Applied' : 'My Applications', value: 'APPLIED' },
-      { label: mobile ? 'Upcoming' : 'Upcoming IPOs', value: 'UPCOMING' }
-    ];
-  });
 }

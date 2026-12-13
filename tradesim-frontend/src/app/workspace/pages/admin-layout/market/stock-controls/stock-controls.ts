@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Card } from '../../../../../shared/components/card/card';
@@ -20,9 +20,8 @@ import { Stock } from '../../../../../models/stock';
 
 @Component({
   selector: 'app-stock-controls',
-  standalone: true,
   imports: [
-    CommonModule,
+    DecimalPipe,
     FormsModule,
     Card,
     Badge,
@@ -43,10 +42,10 @@ import { Stock } from '../../../../../models/stock';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StockControls {
-  stocks = input.required<Stock[]>();
-  selectedExchangeId = input.required<string | null>();
-  fallbackCurrency = input.required<string>();
-  stockUpdated = output<Stock>();
+  readonly stocks = input.required<Stock[]>();
+  readonly selectedExchangeId = input.required<string | null>();
+  readonly fallbackCurrency = input.required<string>();
+  readonly stockUpdated = output<Stock>();
 
   private readonly stockService = inject(StockService);
   private readonly dialogService = inject(DialogService);
@@ -71,7 +70,7 @@ export class StockControls {
   readonly priceRangeBounds = computed(() => {
     const data = this.stocks();
     if (data.length === 0) return { min: 0, max: 100 };
-    const maxPrice = Math.max(...data.map(s => s.currentPrice));
+    const maxPrice = Math.max(...data.map(stock => stock.currentPrice));
     return {
       min: 0,
       max: (Math.ceil(maxPrice / 100) * 100) + 100
@@ -110,7 +109,7 @@ export class StockControls {
   ];
 
   readonly sectorOptions = computed(() => {
-    const sectors = new Set(this.stocks().map(s => s.sector));
+    const sectors = new Set(this.stocks().map(stock => stock.sector));
     return Array.from(sectors).sort().map(sector => ({
       label: sector.charAt(0) + sector.slice(1).toLowerCase().replace(/_/g, ' '),
       value: sector
@@ -122,16 +121,16 @@ export class StockControls {
     const draftRange = this.draftPriceRange();
     if (activeRange[0] !== draftRange[0] || activeRange[1] !== draftRange[1]) return true;
 
-    const checkArraysDifference = (arr1: string[], arr2: string[]) => {
+    const hasArrayDiff = (arr1: string[], arr2: string[]) => {
       if (arr1.length !== arr2.length) return true;
       const sorted1 = [...arr1].sort();
       const sorted2 = [...arr2].sort();
-      return sorted1.some((val, i) => val !== sorted2[i]);
+      return sorted1.some((val, index) => val !== sorted2[index]);
     };
 
-    if (checkArraysDifference(this.appliedSectors(), this.draftSectors())) return true;
-    if (checkArraysDifference(this.appliedStatuses(), this.draftStatuses())) return true;
-    if (checkArraysDifference(this.appliedMarketCapCategories(), this.draftMarketCapCategories())) return true;
+    if (hasArrayDiff(this.appliedSectors(), this.draftSectors())) return true;
+    if (hasArrayDiff(this.appliedStatuses(), this.draftStatuses())) return true;
+    if (hasArrayDiff(this.appliedMarketCapCategories(), this.draftMarketCapCategories())) return true;
 
     return false;
   });
@@ -154,9 +153,9 @@ export class StockControls {
 
     const query = this.searchQuery().toLowerCase().trim();
     if (query) {
-      result = result.filter(s =>
-        s.symbol.toLowerCase().includes(query) ||
-        s.companyName.toLowerCase().includes(query)
+      result = result.filter(stock =>
+        stock.symbol.toLowerCase().includes(query) ||
+        stock.companyName.toLowerCase().includes(query)
       );
     }
 
@@ -166,17 +165,17 @@ export class StockControls {
     const bounds = this.priceRangeBounds();
 
     if (minPrice > bounds.min || maxPrice < bounds.max) {
-      result = result.filter(s => s.currentPrice >= minPrice && s.currentPrice <= maxPrice);
+      result = result.filter(stock => stock.currentPrice >= minPrice && stock.currentPrice <= maxPrice);
     }
 
     const sectors = this.appliedSectors();
-    if (sectors.length > 0) result = result.filter(s => sectors.includes(s.sector));
+    if (sectors.length > 0) result = result.filter(stock => sectors.includes(stock.sector));
 
     const statuses = this.appliedStatuses();
-    if (statuses.length > 0) result = result.filter(s => statuses.includes(s.status));
+    if (statuses.length > 0) result = result.filter(stock => statuses.includes(stock.status));
 
     const marketCaps = this.appliedMarketCapCategories();
-    if (marketCaps.length > 0) result = result.filter(s => marketCaps.includes(s.marketCapCategory));
+    if (marketCaps.length > 0) result = result.filter(stock => marketCaps.includes(stock.marketCapCategory));
 
     const sort = this.sortBy();
     result.sort((a, b) => {
@@ -209,7 +208,7 @@ export class StockControls {
       this.appliedSectors.set([]);
       this.appliedStatuses.set([]);
       this.appliedMarketCapCategories.set([]);
-    }, { allowSignalWrites: true });
+    });
   }
 
   openFilterDrawer(): void {
@@ -253,7 +252,7 @@ export class StockControls {
           next: (updatedStock) => {
             this.stockUpdated.emit(updatedStock);
             this.isProcessing.set(false);
-            this.toastService.success(`Status updated successfully`);
+            this.toastService.success('Status updated successfully');
           },
           error: (err: HttpErrorResponse) => {
             this.isProcessing.set(false);

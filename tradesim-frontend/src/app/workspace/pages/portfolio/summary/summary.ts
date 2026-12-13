@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { LowerCasePipe } from '@angular/common';
 import { Card } from '../../../../shared/components/card/card';
 import { PriceIndicator } from '../../../../shared/components/price-indicator/price-indicator';
 import { PortfolioResponse } from '../../../../models/portfolio';
@@ -8,7 +8,7 @@ import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pip
 
 @Component({
   selector: 'app-summary',
-  imports: [CommonModule, Card, PriceIndicator, FormatCurrencyPipe],
+  imports: [LowerCasePipe, Card, PriceIndicator, FormatCurrencyPipe],
   templateUrl: './summary.html',
   styleUrl: './summary.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -19,9 +19,9 @@ export class Summary {
   readonly baseCurrency = input.required<string>();
 
   readonly marginUsedPercent = computed(() => {
-    const r = this.risk();
-    if (!r || r.equity === 0) return 0;
-    const pct = (r.marginUsed / r.equity) * 100;
-    return pct > 100 ? 100 : pct;
+    const currentRisk = this.risk();
+    if (!currentRisk || currentRisk.equity === 0) return 0;
+    const percentage = (currentRisk.marginUsed / currentRisk.equity) * 100;
+    return Math.min(100, percentage);
   });
 }

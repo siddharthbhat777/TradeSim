@@ -122,6 +122,46 @@ class TradingBotStrategiesTest {
     }
 
     @Test
+    void marketMakerShouldPullQuotesDownWhenPriceDriftsFarAboveAnchor() {
+        when(stockCandleRepository.findByStockIdAndIntervalOrderByBucketStartDesc(eq(stock.getId()), any(), any()))
+                .thenReturn(List.of());
+        marketMemory.recordPrice(stock.getId(), new BigDecimal("200.00"));
+
+        Stock driftedStock = Stock.builder()
+                .id(stock.getId())
+                .symbol("AAPL")
+                .exchangeId(stock.getExchangeId())
+                .lastTradedPrice(new BigDecimal("300.0000"))
+                .priceBandPercent(new BigDecimal("20.0000"))
+                .build();
+
+        MarketMakerStrategy strategy = new MarketMakerStrategy(orderRepository, orderLifecycleService, orderService, marketMemory);
+        UUID botUserId = UUID.randomUUID();
+        BotProfile bot = BotProfile.builder()
+                .userId(botUserId)
+                .archetype(BotArchetype.MARKET_MAKER)
+                .maxSpreadPercent(new BigDecimal("0.400"))
+                .maxOrderQuantity(50)
+                .build();
+
+        when(orderRepository.findByUserIdAndStockIdAndStatusIn(eq(botUserId), eq(stock.getId()), any())).thenReturn(List.of());
+
+        OrderBookSnapshot book = new OrderBookSnapshot(new BigDecimal("299.50"), new BigDecimal("300.50"), 1, 1, new BigDecimal("300.00"));
+        BotAccountSnapshot account = new BotAccountSnapshot("USD", 5000, 5000);
+
+        strategy.execute(bot, driftedStock, exchange, config, book, account);
+
+        ArgumentCaptor<OrderRequest> captor = ArgumentCaptor.forClass(OrderRequest.class);
+        verify(orderService, times(2)).createBotOrder(eq(botUserId), captor.capture(), eq(true));
+
+        OrderRequest buy = captor.getAllValues().stream().filter(r -> r.side() == OrderSide.BUY).findFirst().orElseThrow();
+        OrderRequest sell = captor.getAllValues().stream().filter(r -> r.side() == OrderSide.SELL).findFirst().orElseThrow();
+        BigDecimal quotedMid = buy.limitPrice().add(sell.limitPrice()).divide(BigDecimal.valueOf(2));
+
+        assertThat(quotedMid).isLessThan(new BigDecimal("300.00"));
+    }
+
+    @Test
     void trendFollowerShouldBuyOnUptrendMomentum() {
         when(stockCandleRepository.findByStockIdAndIntervalOrderByBucketStartDesc(eq(stock.getId()), any(), any()))
                 .thenReturn(List.of());
@@ -152,6 +192,63 @@ class TradingBotStrategiesTest {
     }
 
     @Test
+    void trendFollowerShouldNotFlipSellSignalToBuyWhenOutOfShares() {
+        when(stockCandleRepository.findByStockIdAndIntervalOrderByBucketStartDesc(eq(stock.getId()), any(), any()))
+                .thenReturn(List.of());
+
+        for (int i = 0; i < 15; i++) {
+            marketMemory.recordPrice(stock.getId(), new BigDecimal("205.00"));
+        }
+        for (int i = 0; i < 5; i++) {
+            marketMemory.recordPrice(stock.getId(), new BigDecimal("190.00"));
+        }
+
+        TrendFollowerStrategy strategy = new TrendFollowerStrategy(orderService, marketMemory);
+        UUID botUserId = UUID.randomUUID();
+        BotProfile bot = BotProfile.builder()
+                .userId(botUserId)
+                .archetype(BotArchetype.TREND_FOLLOWER)
+                .maxOrderQuantity(40)
+                .build();
+
+        OrderBookSnapshot book = new OrderBookSnapshot(new BigDecimal("189.50"), new BigDecimal("190.50"), 2, 2, new BigDecimal("190.00"));
+        BotAccountSnapshot emptyAccount = new BotAccountSnapshot("USD", 0, 0);
+
+        strategy.execute(bot, stock, exchange, config, book, emptyAccount);
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
+    void trendFollowerShouldStopChasingAboveAnchorCap() {
+        when(stockCandleRepository.findByStockIdAndIntervalOrderByBucketStartDesc(eq(stock.getId()), any(), any()))
+                .thenReturn(List.of());
+
+        marketMemory.recordPrice(stock.getId(), new BigDecimal("200.00"));
+        for (int i = 0; i < 14; i++) {
+            marketMemory.recordPrice(stock.getId(), new BigDecimal("220.00"));
+        }
+        for (int i = 0; i < 5; i++) {
+            marketMemory.recordPrice(stock.getId(), new BigDecimal("240.00"));
+        }
+
+        TrendFollowerStrategy strategy = new TrendFollowerStrategy(orderService, marketMemory);
+        UUID botUserId = UUID.randomUUID();
+        BotProfile bot = BotProfile.builder()
+                .userId(botUserId)
+                .archetype(BotArchetype.TREND_FOLLOWER)
+                .maxOrderQuantity(40)
+                .build();
+
+        OrderBookSnapshot book = new OrderBookSnapshot(new BigDecimal("239.50"), new BigDecimal("240.50"), 2, 2, new BigDecimal("240.00"));
+        BotAccountSnapshot account = new BotAccountSnapshot("USD", 100, 100);
+
+        strategy.execute(bot, stock, exchange, config, book, account);
+
+        verifyNoInteractions(orderService);
+    }
+
+    @Test
     void meanReverterShouldBuySharpDipBelowRollingMean() {
         when(stockCandleRepository.findByStockIdAndIntervalOrderByBucketStartDesc(eq(stock.getId()), any(), any()))
                 .thenReturn(List.of());
@@ -176,5 +273,33 @@ class TradingBotStrategiesTest {
         ArgumentCaptor<OrderRequest> captor = ArgumentCaptor.forClass(OrderRequest.class);
         verify(orderService).createBotOrder(eq(botUserId), captor.capture(), eq(true));
         assertThat(captor.getValue().side()).isEqualTo(OrderSide.BUY);
+    }
+
+    @Test
+    void meanReverterShouldSellDriftedPriceAboveFundamentalAnchor() {
+        when(stockCandleRepository.findByStockIdAndIntervalOrderByBucketStartDesc(eq(stock.getId()), any(), any()))
+                .thenReturn(List.of());
+
+        marketMemory.recordPrice(stock.getId(), new BigDecimal("200.00"));
+        for (int i = 0; i < 25; i++) {
+            marketMemory.recordPrice(stock.getId(), new BigDecimal("240.00"));
+        }
+
+        MeanReverterStrategy strategy = new MeanReverterStrategy(orderService, marketMemory);
+        UUID botUserId = UUID.randomUUID();
+        BotProfile bot = BotProfile.builder()
+                .userId(botUserId)
+                .archetype(BotArchetype.MEAN_REVERTER)
+                .maxOrderQuantity(40)
+                .build();
+
+        OrderBookSnapshot book = new OrderBookSnapshot(new BigDecimal("239.50"), new BigDecimal("240.50"), 2, 2, new BigDecimal("240.00"));
+        BotAccountSnapshot account = new BotAccountSnapshot("USD", 100, 100);
+
+        strategy.execute(bot, stock, exchange, config, book, account);
+
+        ArgumentCaptor<OrderRequest> captor = ArgumentCaptor.forClass(OrderRequest.class);
+        verify(orderService).createBotOrder(eq(botUserId), captor.capture(), eq(true));
+        assertThat(captor.getValue().side()).isEqualTo(OrderSide.SELL);
     }
 }

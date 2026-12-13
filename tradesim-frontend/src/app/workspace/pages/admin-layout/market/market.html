@@ -15,7 +15,8 @@
     </app-exchange-slate>
 
     <div class="toolbar">
-        <app-segmented-control [options]="tabOptions()" [(ngModel)]="activeTab" required size="medium">
+        <app-segmented-control [options]="tabOptions()" [ngModel]="activeTab()" (ngModelChange)="onTabChange($event)"
+            required size="medium">
         </app-segmented-control>
     </div>
 

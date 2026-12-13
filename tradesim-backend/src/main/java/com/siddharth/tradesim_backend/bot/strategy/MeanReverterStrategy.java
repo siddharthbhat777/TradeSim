@@ -18,11 +18,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Component
 @RequiredArgsConstructor
 public class MeanReverterStrategy implements TradingBotStrategy {
+    private static final BigDecimal HALF = new BigDecimal("0.50");
+
     private final OrderService orderService;
     private final BotMarketMemory marketMemory;
 
@@ -50,7 +53,22 @@ public class MeanReverterStrategy implements TradingBotStrategy {
             return;
         }
 
-        double deviation = (currentPrice.doubleValue() - rollingMean.doubleValue()) / rollingMean.doubleValue();
+        BigDecimal fundamentalAnchor = marketMemory.anchorPrice(stock.getId(), rollingMean);
+        BigDecimal regimeMultiplier = switch (config.getMarketRegime()) {
+            case BULL_RUN -> new BigDecimal("1.15");
+            case FLASH_CRASH -> new BigDecimal("0.85");
+            case HIGH_VOLATILITY, NORMAL -> BigDecimal.ONE;
+        };
+        BigDecimal targetAnchor = fundamentalAnchor.multiply(regimeMultiplier);
+        BigDecimal fairValue = rollingMean.multiply(HALF)
+                .add(targetAnchor.multiply(HALF))
+                .setScale(4, RoundingMode.HALF_UP);
+
+        if (fairValue.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        double deviation = (currentPrice.doubleValue() - fairValue.doubleValue()) / fairValue.doubleValue();
         double triggerThreshold = 0.0025;
 
         if (Math.abs(deviation) < triggerThreshold) {

@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal, NgZone } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RxStomp } from '@stomp/rx-stomp';
 import { Subject, Subscription } from 'rxjs';
@@ -14,7 +14,6 @@ import { skipInterceptors } from '../../shared/utils/http-context';
 export class NotificationService {
   private readonly authService = inject(AuthService);
   private readonly http = inject(HttpClient);
-  private readonly ngZone = inject(NgZone);
 
   private rxStomp: RxStomp | null = null;
   private topicSubscription?: Subscription;
@@ -51,17 +50,15 @@ export class NotificationService {
       },
       heartbeatIncoming: 0,
       heartbeatOutgoing: 20000,
-      reconnectDelay: 5000,
+      reconnectDelay: 5000
     });
 
     this.rxStomp.activate();
 
     this.topicSubscription = this.rxStomp.watch('/user/queue/alerts').subscribe((message) => {
-      this.ngZone.run(() => {
-        const payload: AppNotification = JSON.parse(message.body);
-        this.notifications.update(prev => [payload, ...prev]);
-        this.notificationEvents$.next(payload);
-      });
+      const payload: AppNotification = JSON.parse(message.body);
+      this.notifications.update(prev => [payload, ...prev]);
+      this.notificationEvents$.next(payload);
     });
   }
 

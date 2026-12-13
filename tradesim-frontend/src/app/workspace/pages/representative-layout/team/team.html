@@ -48,7 +48,7 @@
             <ng-template tableCell="userId" let-val>
                 <div class="id-cell-wrapper">
                     <span class="font-mono">{{ val | slice:0:8 }}...</span>
-                    <button class="copy-btn copy-btn--small" (click)="copyId(val)" aria-label="Copy ID">
+                    <button type="button" class="copy-btn copy-btn--small" (click)="copyId(val)" aria-label="Copy ID">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -73,10 +73,10 @@
             <ng-template tableCell="actions" let-row="row">
                 @if (isPrimaryContact() && row.assignmentRole !== 'PRIMARY_CONTACT' && row.status === 'ACTIVE') {
                 <div class="action-buttons">
-                    <app-button variant="outline" size="small"
+                    <app-button variant="outline" size="small" [disabled]="isProcessing()"
                         (buttonClick)="confirmTransfer(row.userId, row.fullName || 'this user')">Transfer
                         Role</app-button>
-                    <app-button variant="danger" size="small"
+                    <app-button variant="danger" size="small" [disabled]="isProcessing()"
                         (buttonClick)="confirmRevoke(row.userId, row.fullName || 'this user')">Revoke</app-button>
                 </div>
                 }

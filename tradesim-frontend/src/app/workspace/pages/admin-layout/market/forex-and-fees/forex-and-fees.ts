@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormControl, ReactiveFormsModule, FormsModule } from '@angular/forms';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { Card } from '../../../../../shared/components/card/card';
 import { Badge } from '../../../../../shared/components/badge/badge';
 import { Button } from '../../../../../shared/components/button/button';
@@ -15,11 +16,8 @@ import { ToastService } from '../../../../../shared/components/toast/toast.servi
 
 @Component({
   selector: 'app-forex-and-fees',
-  standalone: true,
   imports: [
-    CommonModule,
     ReactiveFormsModule,
-    FormsModule,
     Card,
     Badge,
     Button,
@@ -34,31 +32,42 @@ import { ToastService } from '../../../../../shared/components/toast/toast.servi
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ForexAndFees {
-  currencies = input.required<string[]>();
+  readonly currencies = input.required<string[]>();
 
   private readonly forexService = inject(ForexService);
   private readonly toastService = inject(ToastService);
 
   readonly sourceCurrency = new FormControl<string>('USD', { nonNullable: true });
   readonly targetCurrency = new FormControl<string>('INR', { nonNullable: true });
-  readonly amountToConvert = new FormControl<number | null>(null);
+  readonly amountToConvert = new FormControl<number | null>(null, [Validators.min(0.01)]);
 
   readonly convertedRate = signal<number | null>(null);
   readonly isCalculating = signal(false);
 
-  readonly currencyOptions = computed<DropdownOption<string>[]>(() => {
-    return this.currencies().map(c => ({ label: c, value: c }));
-  });
+  readonly currencyOptions = computed<DropdownOption<string>[]>(() =>
+    this.currencies().map(code => ({ label: code, value: code }))
+  );
+
+  constructor() {
+    merge(
+      this.sourceCurrency.valueChanges,
+      this.targetCurrency.valueChanges,
+      this.amountToConvert.valueChanges
+    ).pipe(takeUntilDestroyed()).subscribe(() => {
+      this.convertedRate.set(null);
+    });
+  }
 
   calculateRate(): void {
-    if (this.sourceCurrency.invalid || this.targetCurrency.invalid || this.amountToConvert.invalid || !this.amountToConvert.value) {
+    const amount = this.amountToConvert.value;
+    if (this.sourceCurrency.invalid || this.targetCurrency.invalid || this.amountToConvert.invalid || !amount || amount <= 0) {
       return;
     }
 
     this.isCalculating.set(true);
     this.forexService.getExchangeRate(this.sourceCurrency.value, this.targetCurrency.value).subscribe({
       next: (rate) => {
-        this.convertedRate.set(rate * this.amountToConvert.value!);
+        this.convertedRate.set(rate * amount);
         this.isCalculating.set(false);
       },
       error: (err: HttpErrorResponse) => {
@@ -70,9 +79,9 @@ export class ForexAndFees {
   }
 
   swapCurrencies(): void {
-    const temp = this.sourceCurrency.value;
+    const previousSource = this.sourceCurrency.value;
     this.sourceCurrency.setValue(this.targetCurrency.value);
-    this.targetCurrency.setValue(temp);
+    this.targetCurrency.setValue(previousSource);
     this.convertedRate.set(null);
   }
 }

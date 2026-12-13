@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { SlicePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 
@@ -29,10 +29,8 @@ export interface UserDropdownOption extends DropdownOption<string> {
 
 @Component({
   selector: 'app-team',
-  standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
+    SlicePipe,
     ReactiveFormsModule,
     Card,
     Table,
@@ -67,27 +65,26 @@ export class Team implements OnInit {
 
   readonly isPrimaryContact = computed(() => {
     const profile = this.currentUserProfile();
-    const reps = this.representatives();
     if (!profile) return false;
 
-    const myAssignment = reps.find(r => r.userId === profile.id && r.status === 'ACTIVE');
+    const myAssignment = this.representatives().find(rep => rep.userId === profile.id && rep.status === 'ACTIVE');
     return myAssignment?.assignmentRole === 'PRIMARY_CONTACT';
   });
 
-  readonly activeRepsCount = computed(() => {
-    return this.representatives().filter(r => r.status === 'ACTIVE').length;
-  });
+  readonly activeRepsCount = computed(() =>
+    this.representatives().filter(rep => rep.status === 'ACTIVE').length
+  );
 
   readonly availableUsersOptions = computed<UserDropdownOption[]>(() => {
-    const activeReps = new Set(
+    const activeRepIds = new Set(
       this.representatives()
-        .filter(r => r.status === 'ACTIVE')
-        .map(r => r.userId)
+        .filter(rep => rep.status === 'ACTIVE')
+        .map(rep => rep.userId)
     );
 
-    const mappedOptions = this.eligibleUsers().map(u => {
-      const isAlreadyAssigned = activeReps.has(u.id);
-      const isActive = u.accountStatus === 'ACTIVE';
+    const mappedOptions = this.eligibleUsers().map(user => {
+      const isAlreadyAssigned = activeRepIds.has(user.id);
+      const isActive = user.accountStatus === 'ACTIVE';
       const isEligible = isActive && !isAlreadyAssigned;
 
       let statusText = 'Eligible';
@@ -98,24 +95,22 @@ export class Team implements OnInit {
       }
 
       return {
-        label: `${u.fullName} (@${u.username})`,
-        value: u.id,
+        label: `${user.fullName} (@${user.username})`,
+        value: user.id,
         disabled: !isEligible,
-        searchText: `${u.fullName} ${u.username} ${u.email} ${u.id}`,
-        email: u.email,
-        statusText: statusText,
-        isEligible: isEligible,
+        searchText: `${user.fullName} ${user.username} ${user.email} ${user.id}`,
+        email: user.email,
+        statusText,
+        isEligible,
         hasRole: true
       };
     });
 
-    mappedOptions.sort((a, b) => {
+    return mappedOptions.sort((a, b) => {
       if (a.isEligible && !b.isEligible) return -1;
       if (!a.isEligible && b.isEligible) return 1;
       return a.label.localeCompare(b.label);
     });
-
-    return mappedOptions;
   });
 
   readonly columns = signal<TableColumn<CompanyRepresentativeAssignmentResponse>[]>([
@@ -203,9 +198,14 @@ export class Team implements OnInit {
       primaryVariant: 'danger',
       secondaryLabel: 'Cancel',
       onPrimary: () => {
-        this.companyService.revokeRepresentative(this.companyId(), targetUserId).subscribe(() => {
-          this.toast.success('Access revoked successfully.');
-          this.loadTeamData(false);
+        this.isProcessing.set(true);
+        this.companyService.revokeRepresentative(this.companyId(), targetUserId).subscribe({
+          next: () => {
+            this.isProcessing.set(false);
+            this.toast.success('Access revoked successfully.');
+            this.loadTeamData(false);
+          },
+          error: () => this.isProcessing.set(false)
         });
       }
     });
@@ -220,17 +220,24 @@ export class Team implements OnInit {
       secondaryLabel: 'Cancel',
       isBlocking: true,
       onPrimary: () => {
-        this.companyService.transferPrimaryContact(this.companyId(), targetUserId).subscribe(() => {
-          this.toast.success('Primary Contact role transferred successfully.');
-          this.loadTeamData(false);
+        this.isProcessing.set(true);
+        this.companyService.transferPrimaryContact(this.companyId(), targetUserId).subscribe({
+          next: () => {
+            this.isProcessing.set(false);
+            this.toast.success('Primary Contact role transferred successfully.');
+            this.loadTeamData(false);
+          },
+          error: () => this.isProcessing.set(false)
         });
       }
     });
   }
 
   copyId(id: string): void {
-    navigator.clipboard.writeText(id).then(() => {
-      this.toast.success('User ID copied to clipboard');
-    });
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(id).then(() => {
+        this.toast.success('User ID copied to clipboard');
+      });
+    }
   }
 }

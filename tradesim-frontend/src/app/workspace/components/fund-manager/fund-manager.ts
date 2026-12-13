@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, OnDestroy, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { WalletService } from '../../../services/wallet/wallet-service';
 import { ForexService } from '../../../services/forex/forex-service';
@@ -19,7 +18,6 @@ export type FundManagerMode = 'deposit' | 'convert';
 @Component({
   selector: 'app-fund-manager',
   imports: [
-    CommonModule,
     FormsModule,
     SegmentedControl,
     CustomInput,
@@ -34,11 +32,12 @@ export type FundManagerMode = 'deposit' | 'convert';
   styleUrl: './fund-manager.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class FundManager implements OnInit, OnDestroy {
+export class FundManager implements OnInit {
   private readonly walletService = inject(WalletService);
   private readonly forexService = inject(ForexService);
   private readonly tradingAccountService = inject(TradingAccountService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly initialMode = input<FundManagerMode>('deposit');
   readonly defaultTargetCurrency = input<string | null>(null);
@@ -47,19 +46,20 @@ export class FundManager implements OnInit, OnDestroy {
   readonly completed = output<void>();
   readonly modeChange = output<FundManagerMode>();
 
-  readonly activeMode = signal<FundManagerMode>('deposit');
+  readonly activeMode = linkedSignal(() => this.initialMode());
   readonly isSubmitting = signal<boolean>(false);
   readonly isLoadingRate = signal<boolean>(false);
 
   readonly depositAmount = signal<number | null>(null);
 
-  readonly sourceCurrency = signal<string>('INR');
-  readonly targetCurrency = signal<string>('USD');
+  readonly wallet = this.walletService.wallet;
+  readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
+
+  readonly sourceCurrency = linkedSignal(() => this.baseCurrency());
+  readonly targetCurrency = linkedSignal(() => this.defaultTargetCurrency() ?? (this.baseCurrency() === 'USD' ? 'INR' : 'USD'));
   readonly convertAmount = signal<number | null>(null);
   readonly currentRate = signal<number | null>(null);
   readonly supportedCurrencies = signal<string[]>([]);
-
-  private mediaQueryList: MediaQueryList | null = null;
   readonly isMobile = signal<boolean>(false);
 
   readonly modeOptions = computed<SegmentOption<FundManagerMode>[]>(() => [
@@ -69,21 +69,18 @@ export class FundManager implements OnInit, OnDestroy {
 
   readonly quickDepositAmounts = [5000, 10000, 25000, 50000, 100000];
 
-  readonly wallet = computed(() => this.walletService.wallet());
-  readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
-
   readonly isMultiCurrencyApproved = computed(() => {
     return this.wallet()?.multiCurrencyStatus === 'APPROVED';
   });
 
   readonly baseBucket = computed(() => {
     const buckets = this.wallet()?.buckets ?? [];
-    return buckets.find(b => b.currency === this.baseCurrency()) ?? null;
+    return buckets.find(bucket => bucket.currency === this.baseCurrency()) ?? null;
   });
 
   readonly activeSourceBucket = computed(() => {
     const buckets = this.wallet()?.buckets ?? [];
-    return buckets.find(b => b.currency === this.sourceCurrency()) ?? null;
+    return buckets.find(bucket => bucket.currency === this.sourceCurrency()) ?? null;
   });
 
   readonly sourceCurrencyOptions = computed<DropdownOption<string>[]>(() => {
@@ -91,7 +88,7 @@ export class FundManager implements OnInit, OnDestroy {
     const buckets = this.wallet()?.buckets ?? [];
 
     return supported.map(code => {
-      const bucket = buckets.find(b => b.currency === code);
+      const bucket = buckets.find(item => item.currency === code);
       return {
         label: code,
         value: code,
@@ -108,7 +105,7 @@ export class FundManager implements OnInit, OnDestroy {
     return supported
       .filter(code => code !== currentSource)
       .map(code => {
-        const bucket = buckets.find(b => b.currency === code);
+        const bucket = buckets.find(item => item.currency === code);
         return {
           label: code,
           value: code,
@@ -139,23 +136,26 @@ export class FundManager implements OnInit, OnDestroy {
   });
 
   constructor() {
-    effect(() => {
-      this.activeMode.set(this.initialMode());
-    });
-
-    effect(() => {
-      const target = this.defaultTargetCurrency();
-      if (target) {
-        this.targetCurrency.set(target);
-      }
-    });
-
-    effect(() => {
+    effect((onCleanup) => {
       const source = this.sourceCurrency();
       const target = this.targetCurrency();
-      if (source && target && source !== target) {
-        this.fetchRate(source, target);
+      if (!source || !target || source === target) {
+        return;
       }
+
+      this.isLoadingRate.set(true);
+      const subscription = this.forexService.getExchangeRate(source, target).subscribe({
+        next: (rate) => {
+          this.currentRate.set(rate);
+          this.isLoadingRate.set(false);
+        },
+        error: () => {
+          this.currentRate.set(null);
+          this.isLoadingRate.set(false);
+        }
+      });
+
+      onCleanup(() => subscription.unsubscribe());
     });
   }
 
@@ -168,22 +168,14 @@ export class FundManager implements OnInit, OnDestroy {
     }
     this.fetchSupportedCurrencies();
 
-    if (typeof window !== 'undefined') {
-      this.mediaQueryList = window.matchMedia('(max-width: 640px)');
-      this.isMobile.set(this.mediaQueryList.matches);
-      this.mediaQueryList.addEventListener('change', this.handleMediaQueryChange);
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mediaQueryList = window.matchMedia('(max-width: 640px)');
+      this.isMobile.set(mediaQueryList.matches);
+      const listener = (event: MediaQueryListEvent) => this.isMobile.set(event.matches);
+      mediaQueryList.addEventListener('change', listener);
+      this.destroyRef.onDestroy(() => mediaQueryList.removeEventListener('change', listener));
     }
   }
-
-  ngOnDestroy(): void {
-    if (this.mediaQueryList) {
-      this.mediaQueryList.removeEventListener('change', this.handleMediaQueryChange);
-    }
-  }
-
-  private handleMediaQueryChange = (e: MediaQueryListEvent): void => {
-    this.isMobile.set(e.matches);
-  };
 
   setMode(mode: FundManagerMode): void {
     this.activeMode.set(mode);
@@ -212,26 +204,12 @@ export class FundManager implements OnInit, OnDestroy {
       next: (currencies) => {
         this.supportedCurrencies.set(currencies);
         if (!currencies.includes(this.targetCurrency()) && currencies.length > 0) {
-          const fallback = currencies.find(c => c !== this.sourceCurrency()) || currencies[0];
+          const fallback = currencies.find(code => code !== this.sourceCurrency()) || currencies[0];
           this.targetCurrency.set(fallback);
         }
       },
       error: () => {
         this.supportedCurrencies.set(['INR', 'USD', 'EUR', 'GBP', 'JPY']);
-      }
-    });
-  }
-
-  private fetchRate(source: string, target: string): void {
-    this.isLoadingRate.set(true);
-    this.forexService.getExchangeRate(source, target).subscribe({
-      next: (rate) => {
-        this.currentRate.set(rate);
-        this.isLoadingRate.set(false);
-      },
-      error: () => {
-        this.currentRate.set(null);
-        this.isLoadingRate.set(false);
       }
     });
   }
@@ -243,7 +221,11 @@ export class FundManager implements OnInit, OnDestroy {
     this.isSubmitting.set(true);
     this.walletService.deposit({ amount }).subscribe({
       next: () => {
-        this.toastService.success(`Successfully deposited ${new Intl.NumberFormat(this.baseCurrency() === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: this.baseCurrency() }).format(amount)}`);
+        const formatted = new Intl.NumberFormat(
+          this.baseCurrency() === 'INR' ? 'en-IN' : 'en-US',
+          { style: 'currency', currency: this.baseCurrency() }
+        ).format(amount);
+        this.toastService.success(`Successfully deposited ${formatted}`);
         this.walletService.loadWallet();
         this.depositAmount.set(null);
         this.isSubmitting.set(false);
@@ -269,7 +251,11 @@ export class FundManager implements OnInit, OnDestroy {
       amountToConvert: amount
     }).subscribe({
       next: () => {
-        this.toastService.success(`Converted ${new Intl.NumberFormat(source === 'INR' ? 'en-IN' : 'en-US', { style: 'decimal' }).format(amount)} to ${target}`);
+        const formatted = new Intl.NumberFormat(
+          source === 'INR' ? 'en-IN' : 'en-US',
+          { style: 'decimal' }
+        ).format(amount);
+        this.toastService.success(`Converted ${formatted} to ${target}`);
         this.walletService.loadWallet();
         this.convertAmount.set(null);
         this.isSubmitting.set(false);

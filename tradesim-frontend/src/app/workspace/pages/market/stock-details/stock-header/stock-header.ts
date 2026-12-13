@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { Stock } from '../../../../../models/stock';
 import { Button } from '../../../../../shared/components/button/button';
 import { Badge } from '../../../../../shared/components/badge/badge';
@@ -7,7 +6,7 @@ import { PriceIndicator } from '../../../../../shared/components/price-indicator
 
 @Component({
   selector: 'app-stock-header',
-  imports: [CommonModule, Button, Badge, PriceIndicator],
+  imports: [Button, Badge, PriceIndicator],
   templateUrl: './stock-header.html',
   styleUrl: './stock-header.scss',
   changeDetection: ChangeDetectionStrategy.OnPush

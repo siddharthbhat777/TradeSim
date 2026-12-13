@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { DatePipe, LowerCasePipe, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { OrderService } from '../../../services/order/order-service';
@@ -27,7 +27,9 @@ export interface OrderRow extends OrderHistoryResponse {
 @Component({
   selector: 'app-order',
   imports: [
-    CommonModule,
+    DatePipe,
+    LowerCasePipe,
+    SlicePipe,
     FormsModule,
     Card,
     Table,
@@ -41,7 +43,6 @@ export interface OrderRow extends OrderHistoryResponse {
     SegmentedControl,
     Dropdown,
     Slider,
-    DatePipe,
     FormatCurrencyPipe
   ],
   templateUrl: './order.html',
@@ -106,18 +107,18 @@ export class Order implements OnInit {
   ];
 
   readonly currencyFilterOptions = computed(() => {
-    const currencies = Array.from(new Set(this.allOrders().map(o => o.currency)));
-    return currencies.map(c => ({ label: c, value: c }));
+    const currencies = Array.from(new Set(this.allOrders().map(order => order.currency)));
+    return currencies.map(code => ({ label: code, value: code }));
   });
 
   readonly priceRangeBounds = computed(() => {
-    const curr = this.pendingFilterCurrency();
-    if (!curr) return { min: 0, max: 100000 };
+    const currency = this.pendingFilterCurrency();
+    if (!currency) return { min: 0, max: 100000 };
 
-    const limitOrders = this.allOrders().filter(o => o.currency === curr && o.limitPrice !== null && o.limitPrice > 0);
+    const limitOrders = this.allOrders().filter(order => order.currency === currency && order.limitPrice !== null && order.limitPrice > 0);
     if (limitOrders.length === 0) return { min: 0, max: 100000 };
 
-    const maxPrice = Math.max(...limitOrders.map(o => o.limitPrice!));
+    const maxPrice = Math.max(...limitOrders.map(order => order.limitPrice!));
     return {
       min: 0,
       max: (Math.ceil(maxPrice / 100) * 100) + 100
@@ -142,16 +143,10 @@ export class Order implements OnInit {
   });
 
   readonly hasActiveFilters = computed(() => {
-    const min = Math.min(this.appliedPriceRange()[0], this.appliedPriceRange()[1]);
-    const max = Math.max(this.appliedPriceRange()[0], this.appliedPriceRange()[1]);
-    const bounds = this.priceRangeBounds();
-
     return this.appliedSide() !== 'ALL' ||
       this.appliedType() !== 'ALL' ||
       this.appliedStatus() !== 'ALL' ||
-      this.activeFilterCurrency() !== null ||
-      min > bounds.min ||
-      max < bounds.max;
+      this.activeFilterCurrency() !== null;
   });
 
   readonly isApplyDisabled = computed(() => {
@@ -176,34 +171,32 @@ export class Order implements OnInit {
 
     const query = this.searchQuery().toLowerCase().trim();
     if (query) {
-      filtered = filtered.filter(o => o.symbol.toLowerCase().includes(query));
+      filtered = filtered.filter(order => order.symbol.toLowerCase().includes(query));
     }
 
     if (this.appliedSide() !== 'ALL') {
-      filtered = filtered.filter(o => o.side === this.appliedSide());
+      filtered = filtered.filter(order => order.side === this.appliedSide());
     }
 
     if (this.appliedType() !== 'ALL') {
-      filtered = filtered.filter(o => o.orderType === this.appliedType());
+      filtered = filtered.filter(order => order.orderType === this.appliedType());
     }
 
     if (this.appliedStatus() !== 'ALL') {
-      filtered = filtered.filter(o => o.status === this.appliedStatus());
+      filtered = filtered.filter(order => order.status === this.appliedStatus());
     }
 
-    const filterCurr = this.activeFilterCurrency();
-    if (filterCurr) {
-      filtered = filtered.filter(o => o.currency === filterCurr);
+    const filterCurrency = this.activeFilterCurrency();
+    if (filterCurrency) {
+      filtered = filtered.filter(order => order.currency === filterCurrency);
 
-      const currentRange = this.appliedPriceRange();
-      const bounds = this.priceRangeBounds();
-      const minPrice = Math.min(currentRange[0], currentRange[1]);
-      const maxPrice = Math.max(currentRange[0], currentRange[1]);
-
-      if (minPrice > bounds.min || maxPrice < bounds.max) {
-        filtered = filtered.filter(o => {
-          if (!o.limitPrice) return true;
-          return o.limitPrice >= minPrice && o.limitPrice <= maxPrice;
+      const appliedRange = this._appliedPriceRange();
+      if (appliedRange) {
+        const minPrice = Math.min(appliedRange[0], appliedRange[1]);
+        const maxPrice = Math.max(appliedRange[0], appliedRange[1]);
+        filtered = filtered.filter(order => {
+          if (!order.limitPrice) return true;
+          return order.limitPrice >= minPrice && order.limitPrice <= maxPrice;
         });
       }
     }
@@ -223,9 +216,9 @@ export class Order implements OnInit {
       }
     });
 
-    return sorted.map(o => ({
-      ...o,
-      displayQuantity: `${o.filledQuantity} / ${o.quantity}`
+    return sorted.map(order => ({
+      ...order,
+      displayQuantity: `${order.filledQuantity} / ${order.quantity}`
     }));
   });
 
@@ -320,8 +313,10 @@ export class Order implements OnInit {
   }
 
   copyId(id: string): void {
-    navigator.clipboard.writeText(id).then(() => {
-      this.toastService.success('Order ID copied to clipboard');
-    });
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(id).then(() => {
+        this.toastService.success('Order ID copied to clipboard');
+      });
+    }
   }
 }

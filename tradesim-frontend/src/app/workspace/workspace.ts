@@ -96,9 +96,9 @@ export class Workspace implements OnInit, OnDestroy {
 
   readonly companyOptions = computed<DropdownOption<string>[]>(() => {
     const profile = this.userProfile();
-    return this.companies().map(c => ({
-      label: c.primaryContactId === profile?.id ? `${c.name} (PC)` : c.name,
-      value: c.id
+    return this.companies().map(company => ({
+      label: company.primaryContactId === profile?.id ? `${company.name} (PC)` : company.name,
+      value: company.id
     }));
   });
 
@@ -211,7 +211,7 @@ export class Workspace implements OnInit, OnDestroy {
         return;
       }
 
-      if (currentId && !companies.some(c => c.id === currentId)) {
+      if (currentId && !companies.some(company => company.id === currentId)) {
         const fallbackId = companies[0].id;
         this.selectedCompanyId.set(fallbackId);
         localStorage.setItem('tradesim_last_company_id', fallbackId);
@@ -242,16 +242,16 @@ export class Workspace implements OnInit, OnDestroy {
         const idFromUrl = this.extractCompanyIdFromUrl();
         let targetId = idFromUrl;
 
-        if (!targetId || !this.companies().some(c => c.id === targetId)) {
+        if (!targetId || !this.companies().some(company => company.id === targetId)) {
           targetId = localStorage.getItem('tradesim_last_company_id');
         }
 
-        if (!targetId || !this.companies().some(c => c.id === targetId)) {
+        if (!targetId || !this.companies().some(company => company.id === targetId)) {
           targetId = this.companies()[0].id;
         }
 
         this.selectedCompanyId.set(targetId);
-        localStorage.setItem('tradesim_last_company_id', targetId!);
+        localStorage.setItem('tradesim_last_company_id', targetId);
 
         if (!idFromUrl || idFromUrl !== targetId) {
           this.router.navigate(['/app/representative', targetId, 'overview'], { replaceUrl: true });
@@ -287,10 +287,10 @@ export class Workspace implements OnInit, OnDestroy {
 
     if (value === 'company') {
       let targetId = this.selectedCompanyId();
-      if (!targetId || !this.companies().some(c => c.id === targetId)) {
+      if (!targetId || !this.companies().some(company => company.id === targetId)) {
         targetId = localStorage.getItem('tradesim_last_company_id');
       }
-      if (!targetId || !this.companies().some(c => c.id === targetId)) {
+      if (!targetId || !this.companies().some(company => company.id === targetId)) {
         targetId = this.companies()[0]?.id ?? null;
       }
 
@@ -312,11 +312,11 @@ export class Workspace implements OnInit, OnDestroy {
   }
 
   toggleCollapse(): void {
-    this.isCollapsed.update(v => !v);
+    this.isCollapsed.update(collapsed => !collapsed);
   }
 
   toggleMobileMenu(): void {
-    this.isMobileMenuOpen.update(v => !v);
+    this.isMobileMenuOpen.update(open => !open);
   }
 
   closeMobileMenu(): void {
@@ -324,7 +324,7 @@ export class Workspace implements OnInit, OnDestroy {
   }
 
   toggleNotificationMenu(): void {
-    this.isNotificationMenuOpen.update(v => !v);
+    this.isNotificationMenuOpen.update(open => !open);
     this.closeMobileMenu();
   }
 
@@ -394,9 +394,7 @@ export class Workspace implements OnInit, OnDestroy {
       showClose: true,
       onPrimary: () => {
         this.authService.logout().subscribe({
-          error: (error) => {
-            console.log(error.message);
-          }
+          error: () => { }
         });
       }
     });

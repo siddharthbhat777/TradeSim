@@ -16,7 +16,8 @@
                     [(ngModel)]="searchQuery" />
             </app-input>
 
-            <app-segmented-control [options]="roleOptions" [(ngModel)]="roleFilter"></app-segmented-control>
+            <app-segmented-control [options]="roleOptions" [(ngModel)]="roleFilter"
+                [required]="true"></app-segmented-control>
 
             <app-dropdown class="status-filter" [options]="statusOptions" [(ngModel)]="statusFilter"
                 [showErrors]="false" [reserveMessageSpace]="false"></app-dropdown>
@@ -50,7 +51,8 @@
             <ng-template tableCell="username" let-val let-row="row">
                 <div class="id-cell-wrapper">
                     <span class="font-medium">&#64;{{ row.username }}</span>
-                    <button class="copy-btn" (click)="copyId(row.id); $event.stopPropagation()" aria-label="Copy ID">
+                    <button type="button" class="copy-btn" (click)="copyId(row.id); $event.stopPropagation()"
+                        aria-label="Copy ID">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -87,7 +89,7 @@
                                     <span class="label">User ID</span>
                                     <div class="id-cell-wrapper" style="margin-top: -2px;">
                                         <span class="value font-mono">{{ row.id | slice:0:8 }}...</span>
-                                        <button class="copy-btn copy-btn--small"
+                                        <button type="button" class="copy-btn copy-btn--small"
                                             (click)="copyId(row.id); $event.stopPropagation()" aria-label="Copy ID">
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="2" stroke-linecap="round"

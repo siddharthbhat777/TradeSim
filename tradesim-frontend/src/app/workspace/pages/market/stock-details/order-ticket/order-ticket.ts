@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, input, linkedSignal, output, signal, untracked } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Stock } from '../../../../../models/stock';
 import { Wallet } from '../../../../../models/wallet';
@@ -22,7 +22,7 @@ export interface OrderTicketPayload {
 
 @Component({
   selector: 'app-order-ticket',
-  imports: [CommonModule, FormsModule, Button, Card, SegmentedControl, NumberStepper, CustomInput, InputDirective, Dropdown],
+  imports: [DecimalPipe, FormsModule, Button, Card, SegmentedControl, NumberStepper, CustomInput, InputDirective, Dropdown],
   templateUrl: './order-ticket.html',
   styleUrl: './order-ticket.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -37,11 +37,19 @@ export class OrderTicket {
   readonly reviewOrder = output<OrderTicketPayload>();
   readonly openDeposit = output<string>();
 
+  private readonly stockId = computed(() => this.stock().id);
+
   readonly orderSide = signal<'BUY' | 'SELL'>('BUY');
   readonly orderType = signal<'MARKET' | 'LIMIT'>('MARKET');
   readonly timeInForce = signal<'DAY' | 'IOC' | 'GTC'>('DAY');
   readonly orderQuantity = signal<number>(1);
-  readonly limitPrice = signal<number | null>(null);
+  readonly limitPrice = linkedSignal<string, number | null>({
+    source: this.stockId,
+    computation: (id, previous) =>
+      previous && previous.source === id
+        ? previous.value
+        : untracked(() => this.stock().currentPrice)
+  });
 
   readonly fundingMethod = signal<'BASE' | 'CUSTOM'>('BASE');
   readonly customCurrency = signal<string | null>(null);
@@ -72,13 +80,13 @@ export class OrderTicket {
   });
 
   readonly walletBucketOptions = computed<DropdownOption<string>[]>(() => {
-    const w = this.wallet();
-    return this.supportedCurrencies().map(curr => {
-      const bucket = w?.buckets.find(b => b.currency === curr);
+    const currentWallet = this.wallet();
+    return this.supportedCurrencies().map(currency => {
+      const bucket = currentWallet?.buckets.find(item => item.currency === currency);
       const balance = bucket ? bucket.availableBalance : 0;
       return {
-        label: `${curr} (Available: ${balance.toFixed(2)})`,
-        value: curr
+        label: `${currency} (Available: ${balance.toFixed(2)})`,
+        value: currency
       };
     });
   });
@@ -96,11 +104,11 @@ export class OrderTicket {
 
     const subtotalInStockCurrency = qty * price;
     const fundingCurrency = this.resolvedFundingCurrency();
-    const w = this.wallet();
+    const currentWallet = this.wallet();
 
     let available = 0;
-    if (w) {
-      const bucket = w.buckets.find(b => b.currency === fundingCurrency);
+    if (currentWallet) {
+      const bucket = currentWallet.buckets.find(item => item.currency === fundingCurrency);
       if (bucket) available = bucket.availableBalance;
     }
 
@@ -118,12 +126,8 @@ export class OrderTicket {
 
   constructor() {
     effect(() => {
-      this.limitPrice.set(this.stock().currentPrice);
-    });
-
-    effect(() => {
       if (this.fundingMethod() === 'CUSTOM' && !this.customCurrency()) {
-        const firstOther = this.supportedCurrencies().find(c => c !== this.baseCurrency());
+        const firstOther = this.supportedCurrencies().find(code => code !== this.baseCurrency());
         if (firstOther) this.customCurrency.set(firstOther);
       }
     });

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Card } from '../../../../shared/components/card/card';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
@@ -18,6 +19,8 @@ import { ForexAndFees } from './forex-and-fees/forex-and-fees';
 export type MarketTab = 'Stocks' | 'Indices' | 'Forex';
 type ClockMap = Map<string, ExchangeMarketClock>;
 type ConstituentMap = Map<string, MarketIndexConstituent[]>;
+
+const VALID_MARKET_TABS: MarketTab[] = ['Stocks', 'Indices', 'Forex'];
 
 @Component({
   selector: 'app-market',
@@ -39,6 +42,8 @@ export class Market implements OnInit {
   private readonly stockService = inject(StockService);
   private readonly marketIndexService = inject(MarketIndexService);
   private readonly forexService = inject(ForexService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   readonly isLoading = signal(true);
@@ -75,6 +80,14 @@ export class Market implements OnInit {
   });
 
   ngOnInit(): void {
+    const tabParam = this.route?.snapshot?.queryParamMap?.get('tab');
+    const matchedTab = tabParam
+      ? VALID_MARKET_TABS.find(tab => tab.toLowerCase() === tabParam.toLowerCase())
+      : undefined;
+    if (matchedTab) {
+      this.activeTab.set(matchedTab);
+    }
+
     this.forexService.loadCountries();
     this.loadData();
     const timer = setInterval(() => this.tickClocks(), 1000);
@@ -84,6 +97,7 @@ export class Market implements OnInit {
   onExchangeSelect(val: string | null): void {
     if (val) {
       this.selectedExchangeId.set(val);
+      this.syncQueryParams();
     } else {
       const current = this.selectedExchangeId();
       if (current) {
@@ -93,16 +107,47 @@ export class Market implements OnInit {
     }
   }
 
+  onTabChange(tab: MarketTab): void {
+    if (!tab) return;
+    this.activeTab.set(tab);
+    this.syncQueryParams();
+  }
+
   onExchangeCreated(newEx: Exchange): void {
     this.exchanges.update(arr => [...arr, newEx]);
     if (!this.selectedExchangeId()) {
       this.selectedExchangeId.set(newEx.id);
+      this.syncQueryParams();
     }
     this.loadMarketClock(newEx.id);
   }
 
+  private syncQueryParams(): void {
+    if (!this.router || !this.route) return;
+    const exchangeCode = this.currentExchange()?.code;
+    const tab = this.activeTab();
+    const currentExchangeParam = this.route.snapshot?.queryParamMap?.get('exchange');
+    const currentTabParam = this.route.snapshot?.queryParamMap?.get('tab');
+
+    if (currentExchangeParam === (exchangeCode ?? null) && currentTabParam === tab) {
+      return;
+    }
+
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        exchange: exchangeCode ?? null,
+        tab
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
   private loadData(): void {
     this.isLoading.set(true);
+    const exchangeParam = this.route?.snapshot?.queryParamMap?.get('exchange');
+
     forkJoin({
       exchanges: this.exchangeService.getExchanges(),
       stocks: this.stockService.getStocks(),
@@ -112,7 +157,14 @@ export class Market implements OnInit {
       next: (res) => {
         this.exchanges.set(res.exchanges);
         if (res.exchanges.length > 0 && !this.selectedExchangeId()) {
-          this.selectedExchangeId.set(res.exchanges[0].id);
+          const matchedExchange = exchangeParam
+            ? res.exchanges.find(ex =>
+              ex.code.toLowerCase() === exchangeParam.toLowerCase() ||
+              ex.id === exchangeParam
+            )
+            : undefined;
+          this.selectedExchangeId.set((matchedExchange ?? res.exchanges[0]).id);
+          this.syncQueryParams();
         }
         this.stocks.set(res.stocks);
         this.indices.set(res.indices);

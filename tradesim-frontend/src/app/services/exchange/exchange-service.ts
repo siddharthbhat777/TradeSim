@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environment/environment';
 import { skipInterceptors } from '../../shared/utils/http-context';
@@ -8,8 +8,10 @@ import { Exchange, ExchangeMarketClock } from '../../models/exchange';
   providedIn: 'root'
 })
 export class ExchangeService {
-  private http = inject(HttpClient);
+  private readonly http = inject(HttpClient);
   private readonly exchangeURL = `${environment.apiBaseURL}/exchanges`;
+
+  readonly selectedMarketExchangeId = signal<string | null>(null);
 
   getExchanges() {
     return this.http.get<Exchange[]>(this.exchangeURL, {
@@ -30,7 +32,9 @@ export class ExchangeService {
   }
 
   getMarketClock(exchangeId: string) {
-    return this.http.get<ExchangeMarketClock>(`${this.exchangeURL}/${exchangeId}/market-clock`);
+    return this.http.get<ExchangeMarketClock>(`${this.exchangeURL}/${exchangeId}/market-clock`, {
+      context: skipInterceptors({ loader: true })
+    });
   }
 
   changeStatus(exchangeId: string, status: string) {

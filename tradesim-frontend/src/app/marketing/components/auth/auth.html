@@ -258,8 +258,8 @@
 
                         @if (isCurrencyDropdownOpen()) {
                         <div class="dropdown-backdrop" (click)="closeCurrencyDropdown()"></div>
-                        <div class="custom-dropdown-list" role="listbox" aria-labelledby="baseCurrencyLabel"
-                            [class.open-upwards]="isCurrencyDropdownUp()">
+                        <div class="custom-dropdown-list currency-options-list" role="listbox"
+                            aria-labelledby="baseCurrencyLabel" [class.open-upwards]="isCurrencyDropdownUp()">
                             @for (currency of supportedCurrencies(); track currency.value; let i = $index) {
                             <div class="custom-dropdown-option" role="option"
                                 [attr.aria-selected]="registerForm.controls.baseCurrency.value === currency.value"

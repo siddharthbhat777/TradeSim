@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { DatePipe, TitleCasePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { IpoService } from '../../../../services/ipo/ipo-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { TradingAccountService } from '../../../../services/trading-account/trading-account-service';
@@ -23,7 +24,8 @@ export interface MappedUpcomingOffer extends IpoOfferResponse {
 @Component({
   selector: 'app-upcoming-ipos',
   imports: [
-    CommonModule,
+    DatePipe,
+    TitleCasePipe,
     FormsModule,
     Card,
     Table,
@@ -32,7 +34,6 @@ export interface MappedUpcomingOffer extends IpoOfferResponse {
     InputDirective,
     Dropdown,
     EmptyState,
-    DatePipe,
     FormatCurrencyPipe
   ],
   templateUrl: './upcoming-ipos.html',
@@ -61,14 +62,13 @@ export class UpcomingIpos implements OnInit {
   ];
 
   readonly mappedOffers = computed<MappedUpcomingOffer[]>(() => {
-    const stockData = this.stocks();
-    const offers = this.rawOffers();
+    const stockById = new Map(this.stocks().map(stock => [stock.id, stock]));
 
-    return offers.map(offer => {
-      const stock = stockData.find(s => s.id === offer.stockId);
+    return this.rawOffers().map(offer => {
+      const stock = stockById.get(offer.stockId);
       return {
         ...offer,
-        symbol: stock?.symbol || 'UNKNOWN',
+        symbol: stock?.symbol || offer.symbol || 'UNKNOWN',
         sector: stock?.sector || 'UNKNOWN',
         marketCapCategory: stock?.marketCapCategory || 'UNKNOWN'
       };
@@ -80,11 +80,11 @@ export class UpcomingIpos implements OnInit {
 
     const query = this.searchQuery().toLowerCase().trim();
     if (query) {
-      filtered = filtered.filter(o => o.symbol.toLowerCase().includes(query));
+      filtered = filtered.filter(offer => offer.symbol.toLowerCase().includes(query));
     }
 
     if (this.selectedCategory() !== 'ALL') {
-      filtered = filtered.filter(o => o.marketCapCategory === this.selectedCategory());
+      filtered = filtered.filter(offer => offer.marketCapCategory === this.selectedCategory());
     }
 
     return filtered.sort((a, b) => new Date(a.subscriptionStartAt).getTime() - new Date(b.subscriptionStartAt).getTime());
@@ -111,16 +111,15 @@ export class UpcomingIpos implements OnInit {
 
   loadData(): void {
     this.isLoading.set(true);
-    this.stockService.getStocks().subscribe({
-      next: (stocks) => {
+
+    forkJoin({
+      stocks: this.stockService.getStocks(),
+      offers: this.ipoService.getUpcomingIpos()
+    }).subscribe({
+      next: ({ stocks, offers }) => {
         this.stocks.set(stocks);
-        this.ipoService.getUpcomingIpos().subscribe({
-          next: (offers) => {
-            this.rawOffers.set(offers);
-            this.isLoading.set(false);
-          },
-          error: () => this.isLoading.set(false)
-        });
+        this.rawOffers.set(offers);
+        this.isLoading.set(false);
       },
       error: () => this.isLoading.set(false)
     });

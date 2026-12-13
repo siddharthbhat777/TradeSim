@@ -9,6 +9,6 @@ import { RouterLink } from '@angular/router';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Hero {
-  isLoggedIn = input.required<boolean>();
-  openAuth = output<void>();
+  readonly isLoggedIn = input.required<boolean>();
+  readonly openAuth = output<void>();
 }

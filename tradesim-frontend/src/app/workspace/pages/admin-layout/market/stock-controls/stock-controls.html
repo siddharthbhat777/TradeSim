@@ -13,7 +13,7 @@
     <div class="toolbar-actions">
         <app-dropdown [options]="sortOptions" [(ngModel)]="sortBy" size="medium"></app-dropdown>
 
-        <app-button variant="secondary" (click)="openFilterDrawer()">
+        <app-button variant="secondary" (buttonClick)="openFilterDrawer()">
             <svg button-icon xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
@@ -46,18 +46,18 @@
         </ng-template>
 
         <ng-template tableCell="actions" let-row="row">
-            <div class="action-buttons">
+            <div class="action-buttons" (click)="$event.stopPropagation()">
                 @if (row.status !== 'ACTIVE' && row.status !== 'DELISTED') {
                 <app-button variant="success" size="small" [disabled]="isProcessing()"
-                    (buttonClick)="changeStockStatus(row, 'ACTIVE'); $event.stopPropagation()">Activate</app-button>
+                    (buttonClick)="changeStockStatus(row, 'ACTIVE')">Activate</app-button>
                 }
                 @if (row.status !== 'HALTED' && row.status !== 'DELISTED') {
                 <app-button variant="warning" size="small" [disabled]="isProcessing()"
-                    (buttonClick)="changeStockStatus(row, 'HALTED'); $event.stopPropagation()">Halt</app-button>
+                    (buttonClick)="changeStockStatus(row, 'HALTED')">Halt</app-button>
                 }
                 @if (row.status !== 'DELISTED') {
                 <app-button variant="danger" size="small" [disabled]="isProcessing()"
-                    (buttonClick)="changeStockStatus(row, 'DELISTED'); $event.stopPropagation()">Delist</app-button>
+                    (buttonClick)="changeStockStatus(row, 'DELISTED')">Delist</app-button>
                 }
             </div>
         </ng-template>
@@ -136,8 +136,8 @@
     </div>
 
     <div class="drawer-footer">
-        <app-button variant="outline" width="100%" (click)="resetDraftFilters()">Reset</app-button>
-        <app-button variant="primary" width="100%" [disabled]="!hasUnsavedFilters()" (click)="applyFilters()">Apply
-            Filters</app-button>
+        <app-button variant="outline" width="100%" (buttonClick)="resetDraftFilters()">Reset</app-button>
+        <app-button variant="primary" width="100%" [disabled]="!hasUnsavedFilters()"
+            (buttonClick)="applyFilters()">Apply Filters</app-button>
     </div>
 </app-drawer>

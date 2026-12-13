@@ -1,5 +1,7 @@
 package com.siddharth.tradesim_backend.exchange;
 
+import com.siddharth.tradesim_backend.bot.model.BotSimulationConfig;
+import com.siddharth.tradesim_backend.bot.repository.BotSimulationConfigRepository;
 import com.siddharth.tradesim_backend.exchange.enums.ExchangeStatus;
 import com.siddharth.tradesim_backend.exchange.model.Exchange;
 import com.siddharth.tradesim_backend.exchange.model.dto.CreateExchangeRequest;
@@ -20,6 +22,7 @@ import java.util.UUID;
 public class ExchangeService {
     private final ExchangeRepository exchangeRepository;
     private final Clock clock;
+    private final BotSimulationConfigRepository botSimulationConfigRepository;
 
     @Transactional(readOnly = true)
     public List<ExchangeResponse> fetchExchanges() {
@@ -42,9 +45,9 @@ public class ExchangeService {
         ZonedDateTime marketCloseAt = marketCloseAt(exchange, exchangeNow.toLocalDate(), zoneId);
 
         boolean tradingDay = isTradingDay(exchangeNow.getDayOfWeek());
-        boolean marketOpenNow = tradingDay
-                && !exchangeNow.isBefore(marketOpenAt)
-                && exchangeNow.isBefore(marketCloseAt);
+        boolean marketOpenNow = isIgnoreMarketHoursEnabled()
+                ? exchange.getStatus() == ExchangeStatus.ACTIVE
+                : tradingDay && !exchangeNow.isBefore(marketOpenAt) && exchangeNow.isBefore(marketCloseAt);
 
         return new ExchangeMarketClockResponse(
                 exchange.getId(),
@@ -113,6 +116,10 @@ public class ExchangeService {
         Exchange exchange = findExchange(exchangeId);
         assertExchangeActive(exchange);
 
+        if (isIgnoreMarketHoursEnabled()) {
+            return;
+        }
+
         ZoneId zoneId = parseZoneId(exchange.getTimezone());
         ZonedDateTime exchangeNow = nowAt(zoneId);
 
@@ -134,7 +141,11 @@ public class ExchangeService {
         ZoneId zoneId = parseZoneId(exchange.getTimezone());
         ZonedDateTime exchangeNow = nowAt(zoneId);
 
-        return marketCloseAt(exchange, exchangeNow.toLocalDate(), zoneId).toInstant();
+        Instant todayClose = marketCloseAt(exchange, exchangeNow.toLocalDate(), zoneId).toInstant();
+        if (isIgnoreMarketHoursEnabled() && !todayClose.isAfter(clock.instant())) {
+            return clock.instant().plus(Duration.ofHours(24));
+        }
+        return todayClose;
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +158,13 @@ public class ExchangeService {
         Exchange exchange = findExchange(exchangeId);
         ZoneId zoneId = parseZoneId(exchange.getTimezone());
         return nowAt(zoneId).toLocalDate();
+    }
+
+    private boolean isIgnoreMarketHoursEnabled() {
+        return botSimulationConfigRepository != null
+                && botSimulationConfigRepository.findByConfigKey(BotSimulationConfig.DEFAULT_KEY)
+                .map(BotSimulationConfig::isIgnoreMarketHours)
+                .orElse(false);
     }
 
     private Exchange findExchange(UUID exchangeId) {
