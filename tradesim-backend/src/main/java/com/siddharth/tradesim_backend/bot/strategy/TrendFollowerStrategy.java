@@ -1,7 +1,6 @@
 package com.siddharth.tradesim_backend.bot.strategy;
 
 import com.siddharth.tradesim_backend.bot.enums.BotArchetype;
-import com.siddharth.tradesim_backend.bot.enums.MarketRegime;
 import com.siddharth.tradesim_backend.bot.model.BotProfile;
 import com.siddharth.tradesim_backend.bot.model.BotSimulationConfig;
 import com.siddharth.tradesim_backend.bot.model.dto.BotAccountSnapshot;
@@ -54,10 +53,10 @@ public class TrendFollowerStrategy implements TradingBotStrategy {
                 : 0.0;
 
         double regimeBoost = switch (config.getMarketRegime()) {
-            case BULL_RUN -> 0.008;
-            case FLASH_CRASH -> -0.010;
-            case HIGH_VOLATILITY -> ThreadLocalRandom.current().nextDouble(-0.006, 0.006);
-            case NORMAL -> ThreadLocalRandom.current().nextDouble(-0.0015, 0.0015);
+            case BULL_RUN -> 0.004;
+            case FLASH_CRASH -> -0.005;
+            case HIGH_VOLATILITY -> ThreadLocalRandom.current().nextDouble(-0.004, 0.004);
+            case NORMAL -> ThreadLocalRandom.current().nextDouble(-0.0012, 0.0012);
         };
 
         double signal = momentum + regimeBoost;
@@ -67,11 +66,34 @@ public class TrendFollowerStrategy implements TradingBotStrategy {
 
         OrderSide side = signal > 0 ? OrderSide.BUY : OrderSide.SELL;
 
+        BigDecimal fundamentalAnchor = marketMemory.anchorPrice(stock.getId(), currentPrice);
+        double anchorDeviation = fundamentalAnchor.compareTo(BigDecimal.ZERO) > 0
+                ? (currentPrice.doubleValue() - fundamentalAnchor.doubleValue()) / fundamentalAnchor.doubleValue()
+                : 0.0;
+
+        double upperCap = switch (config.getMarketRegime()) {
+            case BULL_RUN -> 0.35;
+            case HIGH_VOLATILITY -> 0.20;
+            case FLASH_CRASH -> 0.10;
+            case NORMAL -> 0.12;
+        };
+
+        double lowerCap = switch (config.getMarketRegime()) {
+            case FLASH_CRASH -> -0.35;
+            case HIGH_VOLATILITY -> -0.20;
+            case BULL_RUN -> -0.10;
+            case NORMAL -> -0.12;
+        };
+
+        if (side == OrderSide.BUY && anchorDeviation > upperCap) {
+            return;
+        }
+        if (side == OrderSide.SELL && anchorDeviation < lowerCap) {
+            return;
+        }
+
         if (side == OrderSide.SELL && account.availableShares() <= 0) {
-            if (config.getMarketRegime() == MarketRegime.FLASH_CRASH) {
-                return;
-            }
-            side = OrderSide.BUY;
+            return;
         }
 
         int maxQty = Math.max(5, bot.getMaxOrderQuantity());
@@ -89,7 +111,7 @@ public class TrendFollowerStrategy implements TradingBotStrategy {
             }
             BigDecimal aggressivePrice = BotPricingUtil.clampToPriceBand(
                     stock,
-                    book.bestAsk().multiply(new BigDecimal("1.0025"))
+                    book.bestAsk().multiply(new BigDecimal("1.0020"))
             );
             orderService.createBotOrder(
                     bot.getUserId(),
@@ -110,7 +132,7 @@ public class TrendFollowerStrategy implements TradingBotStrategy {
             }
             BigDecimal aggressivePrice = BotPricingUtil.clampToPriceBand(
                     stock,
-                    book.bestBid().multiply(new BigDecimal("0.9975"))
+                    book.bestBid().multiply(new BigDecimal("0.9980"))
             );
             orderService.createBotOrder(
                     bot.getUserId(),

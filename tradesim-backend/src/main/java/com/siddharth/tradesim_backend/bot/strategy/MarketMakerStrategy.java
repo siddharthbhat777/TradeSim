@@ -1,7 +1,6 @@
 package com.siddharth.tradesim_backend.bot.strategy;
 
 import com.siddharth.tradesim_backend.bot.enums.BotArchetype;
-import com.siddharth.tradesim_backend.bot.enums.MarketRegime;
 import com.siddharth.tradesim_backend.bot.model.BotProfile;
 import com.siddharth.tradesim_backend.bot.model.BotSimulationConfig;
 import com.siddharth.tradesim_backend.bot.model.dto.BotAccountSnapshot;
@@ -65,6 +64,20 @@ public class MarketMakerStrategy implements TradingBotStrategy {
             return;
         }
 
+        BigDecimal fundamentalAnchor = marketMemory.anchorPrice(stock.getId(), anchor);
+        double anchorDeviation = fundamentalAnchor.compareTo(BigDecimal.ZERO) > 0
+                ? (anchor.doubleValue() - fundamentalAnchor.doubleValue()) / fundamentalAnchor.doubleValue()
+                : 0.0;
+
+        double targetRegimeOffset = switch (config.getMarketRegime()) {
+            case BULL_RUN -> 0.18;
+            case FLASH_CRASH -> -0.18;
+            case HIGH_VOLATILITY, NORMAL -> 0.0;
+        };
+
+        double excessDeviation = anchorDeviation - targetRegimeOffset;
+        double anchorPull = Math.max(-0.004, Math.min(0.004, -excessDeviation * 0.04));
+
         double baseSpreadPct = bot.getMaxSpreadPercent().doubleValue() / 100.0;
         double volatility = marketMemory.recentVolatilityFraction(stock.getId());
         double volMult = config.getVolatilityMultiplier() != null ? config.getVolatilityMultiplier().doubleValue() : 1.0;
@@ -79,16 +92,16 @@ public class MarketMakerStrategy implements TradingBotStrategy {
         double halfSpread = Math.max(0.0012, (baseSpreadPct + volatility * 0.4) * volMult * regimeSpreadBoost * 0.5);
 
         double inventoryDelta = (account.totalShares() - TARGET_INVENTORY) / (double) TARGET_INVENTORY;
-        double inventorySkew = Math.max(-0.004, Math.min(0.004, -inventoryDelta * 0.002));
+        double inventorySkew = Math.max(-0.0015, Math.min(0.0015, -inventoryDelta * 0.001));
 
         double regimeDrift = switch (config.getMarketRegime()) {
-            case BULL_RUN -> 0.0015;
-            case FLASH_CRASH -> -0.0025;
-            case HIGH_VOLATILITY -> ThreadLocalRandom.current().nextDouble(-0.003, 0.003);
-            case NORMAL -> ThreadLocalRandom.current().nextDouble(-0.0008, 0.0008);
+            case BULL_RUN -> anchorDeviation < 0.25 ? 0.0008 : 0.0;
+            case FLASH_CRASH -> anchorDeviation > -0.25 ? -0.0010 : 0.0;
+            case HIGH_VOLATILITY -> ThreadLocalRandom.current().nextDouble(-0.0025, 0.0025);
+            case NORMAL -> ThreadLocalRandom.current().nextDouble(-0.0006, 0.0006);
         };
 
-        BigDecimal adjustedMid = anchor.multiply(BigDecimal.valueOf(1.0 + inventorySkew + regimeDrift));
+        BigDecimal adjustedMid = anchor.multiply(BigDecimal.valueOf(1.0 + inventorySkew + regimeDrift + anchorPull));
         BigDecimal rawBid = adjustedMid.multiply(BigDecimal.valueOf(1.0 - halfSpread));
         BigDecimal rawAsk = adjustedMid.multiply(BigDecimal.valueOf(1.0 + halfSpread));
 
