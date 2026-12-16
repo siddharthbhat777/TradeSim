@@ -47,9 +47,9 @@ class BotAdminControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    private SimulationStatusResponse sampleStatus(VisibilityMode mode) {
+    private SimulationStatusResponse sampleStatus() {
         return new SimulationStatusResponse(
-                mode,
+                VisibilityMode.ALL,
                 true,
                 true,
                 true,
@@ -80,7 +80,7 @@ class BotAdminControllerTest {
 
     @Test
     void adminShouldFetchSimulationStatus() throws Exception {
-        when(simulationAdminService.getStatus()).thenReturn(sampleStatus(VisibilityMode.ALL));
+        when(simulationAdminService.getStatus()).thenReturn(sampleStatus());
 
         mockMvc.perform(get("/admin/simulation/status").with(authentication(authFor(Role.ADMIN))))
                 .andExpect(status().isOk())
@@ -132,7 +132,7 @@ class BotAdminControllerTest {
 
     @Test
     void adminShouldTriggerCorporateCycle() throws Exception {
-        when(simulationAdminService.triggerCorporateCycle()).thenReturn(sampleStatus(VisibilityMode.ALL));
+        when(simulationAdminService.triggerCorporateCycle()).thenReturn(sampleStatus());
 
         mockMvc.perform(post("/admin/simulation/corporate-cycle/trigger").with(authentication(authFor(Role.ADMIN))))
                 .andExpect(status().isOk())

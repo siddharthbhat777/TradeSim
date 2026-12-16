@@ -29,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.UUID;
 
@@ -156,7 +157,7 @@ class TradingBotStrategiesTest {
 
         OrderRequest buy = captor.getAllValues().stream().filter(r -> r.side() == OrderSide.BUY).findFirst().orElseThrow();
         OrderRequest sell = captor.getAllValues().stream().filter(r -> r.side() == OrderSide.SELL).findFirst().orElseThrow();
-        BigDecimal quotedMid = buy.limitPrice().add(sell.limitPrice()).divide(BigDecimal.valueOf(2));
+        BigDecimal quotedMid = buy.limitPrice().add(sell.limitPrice()).divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP);
 
         assertThat(quotedMid).isLessThan(new BigDecimal("300.00"));
     }
