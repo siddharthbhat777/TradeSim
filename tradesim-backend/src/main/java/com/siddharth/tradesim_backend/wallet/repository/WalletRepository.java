@@ -18,8 +18,5 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
     boolean existsByUserId(UUID userId);
 
     @EntityGraph(attributePaths = "buckets")
-    List<Wallet> findByMultiCurrencyStatusOrderByCreatedAtAsc(MultiCurrencyStatus status);
-
-    @EntityGraph(attributePaths = "buckets")
     List<Wallet> findByMultiCurrencyStatusOrderByCreatedAtDesc(MultiCurrencyStatus status);
 }

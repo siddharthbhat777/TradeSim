@@ -15,15 +15,4 @@ public record OrderBookEntry(
         int quantity,
         Instant createdAt
 ) {
-    public OrderBookEntry withReducedQuantity(int filledQuantity) {
-        return new OrderBookEntry(
-                orderId,
-                userId,
-                stockId,
-                side,
-                price,
-                quantity - filledQuantity,
-                createdAt
-        );
-    }
 }

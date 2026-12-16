@@ -107,7 +107,7 @@ public class OrderService {
             Stock stock = stockMap.get(order.getStockId());
             String symbol = stock != null ? stock.getSymbol() : "UNKNOWN";
             Exchange exchange = stock != null ? exchangeMap.get(stock.getExchangeId()) : null;
-            String currency = exchange != null ? exchange.getCurrency() : "USD";
+            String currency = exchange != null ? exchange.getCurrency() : "INR";
 
             int filledQuantity;
             if (order.getStatus() == OrderStatus.CANCELLED) {
@@ -197,8 +197,8 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderResponse createBotOrder(UUID userId, @Valid OrderRequest request, boolean bypassMarketHours) {
-        return createOrderInternal(userId, request, bypassMarketHours);
+    public void createBotOrder(UUID userId, @Valid OrderRequest request, boolean bypassMarketHours) {
+        createOrderInternal(userId, request, bypassMarketHours);
     }
 
     private OrderResponse createOrderInternal(UUID userId, @Valid OrderRequest request, boolean bypassMarketHours) {

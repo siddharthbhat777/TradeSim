@@ -143,17 +143,16 @@ public class HistoricalCandleImportService {
     }
 
     @Transactional
-    public int importDailyCandlesForStock(Stock stock) {
+    public void importDailyCandlesForStock(Stock stock) {
         try {
             PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
             Resource resource = resolver.getResource("classpath:data/candles/" + stock.getSymbol().toUpperCase() + ".csv");
             if (!resource.exists()) {
-                return 0;
+                return;
             }
-            return importDailyCandlesFromResource(stock, resource);
+            importDailyCandlesFromResource(stock, resource);
         } catch (Exception e) {
             log.warn("Failed to import historical candles for {}: {}", stock.getSymbol(), e.getMessage());
-            return 0;
         }
     }
 

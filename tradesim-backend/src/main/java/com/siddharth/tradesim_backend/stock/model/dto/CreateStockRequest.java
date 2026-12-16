@@ -24,7 +24,6 @@ public record CreateStockRequest(
         @NotNull(message = "Initial price is required")
         @DecimalMin(
                 value = "0.01",
-                inclusive = true,
                 message = "Price must be greater than zero"
         )
         @Digits(

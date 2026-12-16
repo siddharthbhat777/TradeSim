@@ -90,7 +90,7 @@ public class BotMarketMemory {
             varianceSum += diff * diff;
         }
         double stdDev = Math.sqrt(varianceSum / n);
-        return Math.max(0.002, Math.min(0.05, stdDev / mean));
+        return Math.clamp(stdDev / mean, 0.002, 0.05);
     }
 
     private Deque<BigDecimal> getOrBootstrapWindow(UUID stockId) {

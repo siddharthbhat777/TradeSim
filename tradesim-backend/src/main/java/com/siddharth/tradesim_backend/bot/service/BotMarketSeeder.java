@@ -81,17 +81,17 @@ public class BotMarketSeeder {
     }
 
     private static final List<FlagshipStockSpec> FLAGSHIP_SPECS = List.of(
-            new FlagshipStockSpec("AAPL", "Apple Inc.", "US", "NASDAQ", Sector.TECHNOLOGY, new BigDecimal("225.0000"), 10000000, false),
-            new FlagshipStockSpec("MSFT", "Microsoft Corporation", "US", "NASDAQ", Sector.TECHNOLOGY, new BigDecimal("420.0000"), 8000000, false),
-            new FlagshipStockSpec("NVDA", "NVIDIA Corporation", "US", "NASDAQ", Sector.TECHNOLOGY, new BigDecimal("135.0000"), 12000000, false),
-            new FlagshipStockSpec("TSLA", "Tesla Inc.", "US", "NASDAQ", Sector.INDUSTRIALS, new BigDecimal("250.0000"), 5000000, false),
-            new FlagshipStockSpec("AMZN", "Amazon.com Inc.", "US", "NASDAQ", Sector.CONSUMER_GOODS, new BigDecimal("200.0000"), 9000000, false),
             new FlagshipStockSpec("RELIANCE", "Reliance Industries Limited", "IN", "NSE", Sector.ENERGY, new BigDecimal("1300.0000"), 10000000, false),
             new FlagshipStockSpec("TCS", "Tata Consultancy Services Limited", "IN", "NSE", Sector.TECHNOLOGY, new BigDecimal("4100.0000"), 6000000, false),
             new FlagshipStockSpec("INFY", "Infosys Limited", "IN", "NSE", Sector.TECHNOLOGY, new BigDecimal("1850.0000"), 7000000, false),
             new FlagshipStockSpec("HDFCBANK", "HDFC Bank Limited", "IN", "NSE", Sector.FINANCE, new BigDecimal("1720.0000"), 9000000, false),
             new FlagshipStockSpec("TMPV", "Tata Motors Passenger Vehicles Ltd", "IN", "NSE", Sector.INDUSTRIALS, new BigDecimal("720.0000"), 6000000, true),
-            new FlagshipStockSpec("ICICIBANK", "ICICI Bank Limited", "IN", "NSE", Sector.FINANCE, new BigDecimal("1280.0000"), 8000000, true)
+            new FlagshipStockSpec("ICICIBANK", "ICICI Bank Limited", "IN", "NSE", Sector.FINANCE, new BigDecimal("1280.0000"), 8000000, true),
+            new FlagshipStockSpec("AAPL", "Apple Inc.", "US", "NASDAQ", Sector.TECHNOLOGY, new BigDecimal("225.0000"), 10000000, false),
+            new FlagshipStockSpec("MSFT", "Microsoft Corporation", "US", "NASDAQ", Sector.TECHNOLOGY, new BigDecimal("420.0000"), 8000000, false),
+            new FlagshipStockSpec("NVDA", "NVIDIA Corporation", "US", "NASDAQ", Sector.TECHNOLOGY, new BigDecimal("135.0000"), 12000000, false),
+            new FlagshipStockSpec("TSLA", "Tesla Inc.", "US", "NASDAQ", Sector.INDUSTRIALS, new BigDecimal("250.0000"), 5000000, false),
+            new FlagshipStockSpec("AMZN", "Amazon.com Inc.", "US", "NASDAQ", Sector.CONSUMER_GOODS, new BigDecimal("200.0000"), 9000000, false)
     );
 
     private final ExchangeRepository exchangeRepository;
@@ -345,10 +345,11 @@ public class BotMarketSeeder {
                     .status(CompanyRepresentativeAssignmentStatus.ACTIVE)
                     .build());
 
+            String preferredCurrency = "IN".equalsIgnoreCase(template.country()) ? "INR" : "USD";
             botProfileRepository.save(BotProfile.builder()
                     .userId(primaryBot.getId())
                     .archetype(BotArchetype.CORPORATE_PRIMARY)
-                    .preferredCurrency("IN".equalsIgnoreCase(template.country()) ? "INR" : "USD")
+                    .preferredCurrency(preferredCurrency)
                     .riskAppetite(new BigDecimal("0.45"))
                     .maxOrderQuantity(200)
                     .managedCompanyId(company.getId())
@@ -358,7 +359,7 @@ public class BotMarketSeeder {
             botProfileRepository.save(BotProfile.builder()
                     .userId(managerBot.getId())
                     .archetype(BotArchetype.CORPORATE_MANAGER)
-                    .preferredCurrency("IN".equalsIgnoreCase(template.country()) ? "INR" : "USD")
+                    .preferredCurrency(preferredCurrency)
                     .riskAppetite(new BigDecimal("0.60"))
                     .maxOrderQuantity(100)
                     .managedCompanyId(company.getId())

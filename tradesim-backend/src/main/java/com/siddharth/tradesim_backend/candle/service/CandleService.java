@@ -18,6 +18,7 @@ import com.siddharth.tradesim_backend.stock.StockException;
 import com.siddharth.tradesim_backend.stock.StockRepository;
 import com.siddharth.tradesim_backend.stock.model.Stock;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -85,12 +86,18 @@ public class CandleService {
             updatedCandles.put(interval, toResponse(candle));
         }
 
+        StockTickEvent tick = getTick(stock, executionPrice, updatedCandles);
+
+        runAfterCommit(() -> messagingTemplate.convertAndSend("/topic/market-ticks", tick));
+    }
+
+    private static @NonNull StockTickEvent getTick(Stock stock, BigDecimal executionPrice, Map<CandleInterval, CandleResponse> updatedCandles) {
         BigDecimal marketCap = BigDecimal.ZERO;
         if (stock.getTotalIssuedShares() != null) {
             marketCap = executionPrice.multiply(BigDecimal.valueOf(stock.getTotalIssuedShares()));
         }
 
-        StockTickEvent tick = new StockTickEvent(
+        return new StockTickEvent(
                 stock.getId(),
                 stock.getSymbol(),
                 stock.getExchangeId(),
@@ -99,8 +106,6 @@ public class CandleService {
                 marketCap,
                 updatedCandles
         );
-
-        runAfterCommit(() -> messagingTemplate.convertAndSend("/topic/market-ticks", tick));
     }
 
     @Transactional
@@ -143,6 +148,12 @@ public class CandleService {
             }
         }
 
+        IndexTickEvent tick = getTick(index, currentValue, updatedCandles);
+
+        runAfterCommit(() -> messagingTemplate.convertAndSend("/topic/index-ticks", tick));
+    }
+
+    private static @NonNull IndexTickEvent getTick(MarketIndex index, BigDecimal currentValue, Map<CandleInterval, CandleResponse> updatedCandles) {
         BigDecimal change = BigDecimal.ZERO;
         BigDecimal changePercent = BigDecimal.ZERO;
         if (index.getPreviousClose() != null && index.getPreviousClose().compareTo(BigDecimal.ZERO) > 0) {
@@ -150,7 +161,7 @@ public class CandleService {
             changePercent = change.multiply(BigDecimal.valueOf(100)).divide(index.getPreviousClose(), 4, RoundingMode.HALF_UP);
         }
 
-        IndexTickEvent tick = new IndexTickEvent(
+        return new IndexTickEvent(
                 index.getId(),
                 index.getSymbol(),
                 index.getExchangeId(),
@@ -163,8 +174,6 @@ public class CandleService {
                 index.getPreviousClose(),
                 updatedCandles
         );
-
-        runAfterCommit(() -> messagingTemplate.convertAndSend("/topic/index-ticks", tick));
     }
 
     @Transactional

@@ -14,6 +14,5 @@ public interface BotProfileRepository extends JpaRepository<BotProfile, UUID> {
     Optional<BotProfile> findByUserId(UUID userId);
     List<BotProfile> findByArchetypeAndActiveTrue(BotArchetype archetype);
     List<BotProfile> findByArchetypeInAndActiveTrue(List<BotArchetype> archetypes);
-    List<BotProfile> findByManagedCompanyIdAndActiveTrue(UUID companyId);
     long countByArchetype(BotArchetype archetype);
 }

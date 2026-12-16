@@ -7,7 +7,4 @@ public record CapTableEntryResponse(
         String fullName,
         int quantity
 ) {
-    public CapTableEntryResponse(UUID userId, int quantity) {
-        this(userId, null, quantity);
-    }
 }

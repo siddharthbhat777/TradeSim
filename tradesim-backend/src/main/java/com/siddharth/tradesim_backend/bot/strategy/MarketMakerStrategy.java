@@ -76,7 +76,7 @@ public class MarketMakerStrategy implements TradingBotStrategy {
         };
 
         double excessDeviation = anchorDeviation - targetRegimeOffset;
-        double anchorPull = Math.max(-0.004, Math.min(0.004, -excessDeviation * 0.04));
+        double anchorPull = Math.clamp(-excessDeviation * 0.04, -0.004, 0.004);
 
         double baseSpreadPct = bot.getMaxSpreadPercent().doubleValue() / 100.0;
         double volatility = marketMemory.recentVolatilityFraction(stock.getId());
@@ -92,7 +92,7 @@ public class MarketMakerStrategy implements TradingBotStrategy {
         double halfSpread = Math.max(0.0012, (baseSpreadPct + volatility * 0.4) * volMult * regimeSpreadBoost * 0.5);
 
         double inventoryDelta = (account.totalShares() - TARGET_INVENTORY) / (double) TARGET_INVENTORY;
-        double inventorySkew = Math.max(-0.0015, Math.min(0.0015, -inventoryDelta * 0.001));
+        double inventorySkew = Math.clamp(-inventoryDelta * 0.001, -0.0015, 0.0015);
 
         double regimeDrift = switch (config.getMarketRegime()) {
             case BULL_RUN -> anchorDeviation < 0.25 ? 0.0008 : 0.0;

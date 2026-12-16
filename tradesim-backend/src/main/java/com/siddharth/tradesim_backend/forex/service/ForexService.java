@@ -55,7 +55,7 @@ public class ForexService {
     public List<CountryResponse> fetchAllCountries() {
         return Arrays.stream(Locale.getISOCountries())
                 .map(code -> new CountryResponse(code, Locale.of("", code).getDisplayCountry(Locale.ENGLISH)))
-                .filter(country -> country.name() != null && !country.name().isBlank())
+                .filter(country -> !country.name().isBlank())
                 .sorted(Comparator.comparing(CountryResponse::name))
                 .toList();
     }

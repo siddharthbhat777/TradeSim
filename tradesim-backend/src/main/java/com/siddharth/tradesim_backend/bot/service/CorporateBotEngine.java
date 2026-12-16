@@ -306,7 +306,7 @@ public class CorporateBotEngine {
                         : new BigDecimal("600");
 
                 int sharesPerAllottee = targetLotCost.divide(issuePrice, 0, RoundingMode.HALF_UP).intValue();
-                sharesPerAllottee = Math.max(5, Math.min(250, sharesPerAllottee));
+                sharesPerAllottee = Math.clamp(sharesPerAllottee, 5, 250);
 
                 int maxAllottees = ThreadLocalRandom.current().nextInt(3, 6);
 
@@ -470,7 +470,7 @@ public class CorporateBotEngine {
     }
 
     private Exchange resolveExchangeForCompany(Company company) {
-        String preferredCode = "IN".equalsIgnoreCase(company.getCountry()) ? "NSE" : "NASDAQ";
+        String preferredCode = "US".equalsIgnoreCase(company.getCountry()) ? "NASDAQ" : "NSE";
         return exchangeRepository.findByCode(preferredCode)
                 .or(() -> exchangeRepository.findAll().stream()
                         .filter(e -> e.getStatus() == ExchangeStatus.ACTIVE)

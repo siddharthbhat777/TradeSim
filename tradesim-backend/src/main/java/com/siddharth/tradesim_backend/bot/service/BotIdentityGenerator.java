@@ -60,14 +60,14 @@ public class BotIdentityGenerator {
     }
 
     public GeneratedBotPerson generatePerson(String countryCode) {
-        boolean isIndia = "IN".equalsIgnoreCase(countryCode);
+        boolean isIndia = !"US".equalsIgnoreCase(countryCode);
         Faker faker = isIndia ? indianFaker : usFaker;
         String resolvedCountry = isIndia ? "IN" : "US";
         String baseCurrency = isIndia ? "INR" : "USD";
         List<String> banks = isIndia ? INDIAN_BANKS : US_BANKS;
 
-        String firstName = cleanNamePart(faker.name().firstName());
-        String lastName = cleanNamePart(faker.name().lastName());
+        String firstName = cleanNamePart(faker.name().firstName(), isIndia ? "Aarav" : "Alex");
+        String lastName = cleanNamePart(faker.name().lastName(), isIndia ? "Sharma" : "Morgan");
         String fullName = (firstName + " " + lastName).trim();
 
         String baseHandle = (firstName + "_" + lastName)
@@ -90,11 +90,7 @@ public class BotIdentityGenerator {
                 .filter(item -> !companyRepository.existsByCode(item.code()) && !companyRepository.existsByName(item.name()))
                 .findFirst();
 
-        if (fromCatalog.isPresent()) {
-            return fromCatalog.get();
-        }
-
-        return generateFallbackCompany(preferredCountryCode != null ? preferredCountryCode : "US");
+        return fromCatalog.orElseGet(() -> generateFallbackCompany(preferredCountryCode != null ? preferredCountryCode : "IN"));
     }
 
     public String deriveUniqueTicker(String companyName, String preferredCode) {
@@ -108,6 +104,17 @@ public class BotIdentityGenerator {
             }
         }
 
+        String stem = getStem(companyName);
+        String candidate = stem;
+        int suffix = 1;
+        while (stockRepository.existsBySymbol(candidate)) {
+            candidate = stem.substring(0, Math.min(5, stem.length())) + suffix;
+            suffix++;
+        }
+        return candidate;
+    }
+
+    private static String getStem(String companyName) {
         StringBuilder base = new StringBuilder();
         for (String token : companyName.toUpperCase(Locale.ROOT).split("\\s+")) {
             String clean = token.replaceAll("[^A-Z]", "");
@@ -119,18 +126,11 @@ public class BotIdentityGenerator {
             }
         }
 
-        String stem = base.length() >= 3 ? base.substring(0, Math.min(6, base.length())) : "TRDS";
-        String candidate = stem;
-        int suffix = 1;
-        while (stockRepository.existsBySymbol(candidate)) {
-            candidate = stem.substring(0, Math.min(5, stem.length())) + suffix;
-            suffix++;
-        }
-        return candidate;
+        return base.length() >= 3 ? base.substring(0, Math.min(6, base.length())) : "TRDS";
     }
 
     private CatalogCompanyTemplate generateFallbackCompany(String countryCode) {
-        boolean isIndia = "IN".equalsIgnoreCase(countryCode);
+        boolean isIndia = !"US".equalsIgnoreCase(countryCode);
         Faker faker = isIndia ? indianFaker : usFaker;
         Sector[] sectors = Sector.values();
         Sector sector = sectors[ThreadLocalRandom.current().nextInt(sectors.length)];
@@ -183,11 +183,11 @@ public class BotIdentityGenerator {
         return candidate;
     }
 
-    private String cleanNamePart(String raw) {
+    private String cleanNamePart(String raw, String fallback) {
         if (raw == null) {
-            return "Alex";
+            return fallback;
         }
         String cleaned = raw.replaceAll("[^a-zA-Z]", "").trim();
-        return cleaned.isEmpty() ? "Alex" : cleaned;
+        return cleaned.isEmpty() ? fallback : cleaned;
     }
 }

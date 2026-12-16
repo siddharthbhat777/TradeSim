@@ -34,8 +34,10 @@ public class CorporateGovernanceEvaluator {
             );
         }
 
-        boolean isInr = exchange != null && "INR".equalsIgnoreCase(exchange.getCurrency());
-        String currency = exchange != null ? exchange.getCurrency() : "USD";
+        String currency = (exchange != null && exchange.getCurrency() != null && !exchange.getCurrency().isBlank())
+                ? exchange.getCurrency()
+                : "INR";
+        boolean isInr = "INR".equalsIgnoreCase(currency);
         BigDecimal minPrice = isInr ? INR_MIN_PRICE : USD_MIN_PRICE;
         BigDecimal maxPrice = isInr ? INR_MAX_PRICE : USD_MAX_PRICE;
 

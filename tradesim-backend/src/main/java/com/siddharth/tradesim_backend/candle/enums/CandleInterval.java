@@ -1,10 +1,13 @@
 package com.siddharth.tradesim_backend.candle.enums;
 
+import lombok.Getter;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
+@Getter
 public enum CandleInterval {
     ONE_MINUTE(60),
     FIVE_MINUTES(300),
@@ -16,10 +19,6 @@ public enum CandleInterval {
 
     CandleInterval(long seconds) {
         this.seconds = seconds;
-    }
-
-    public long getSeconds() {
-        return seconds;
     }
 
     public Instant resolveBucketStart(Instant timestamp, LocalDate exchangeDate) {
