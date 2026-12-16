@@ -1,6 +1,24 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  OnInit,
+  PLATFORM_ID,
+  signal,
+  viewChild,
+  viewChildren
+} from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Auth } from '../marketing/components/auth/auth';
+import { AuthService } from '../services/auth/auth-service';
+import { AuthStatus } from '../constants/auth';
 import { Logo } from '../shared/components/logo/logo';
 import { ToastService } from '../shared/components/toast/toast.service';
 import { Button } from '../shared/components/button/button';
@@ -21,7 +39,7 @@ import { InlineLoader } from '../shared/components/loaders/inline-loader/inline-
 import { Skeleton } from '../shared/components/loaders/skeleton/skeleton';
 import { DialogService } from '../shared/components/dialog/dialog.service';
 import { Pagination } from '../shared/components/pagination/pagination';
-import { Table, TableColumn } from '../shared/components/table/table';
+import { Table, TableCellDirective, TableColumn } from '../shared/components/table/table';
 import { PriceIndicator } from '../shared/components/price-indicator/price-indicator';
 import { PieChart } from '../shared/components/charts/pie-chart-container/pie-chart/pie-chart';
 import { Legend } from '../shared/components/charts/legend/legend';
@@ -41,16 +59,69 @@ interface DocSection {
 
 @Component({
   selector: 'app-design-system',
-  imports: [CommonModule, FormsModule, Logo, Button, Badge, Card, Alert, Tooltip, CustomInput, InputDirective, Checkbox, CheckboxGroup, Toggle, Dropdown, SegmentedControl, NumberStepper, EmptyState, InlineLoader, Skeleton, Pagination, Table, PriceIndicator, PieChart, Legend, PieChartContainer, TimeAgoPipe, CandlestickChart, AreaChart, Slider, Drawer, FormatCurrencyPipe, CountryNamePipe],
+  imports: [
+    FormsModule,
+    RouterLink,
+    Auth,
+    Logo,
+    Button,
+    Badge,
+    Card,
+    Alert,
+    Tooltip,
+    CustomInput,
+    InputDirective,
+    Checkbox,
+    CheckboxGroup,
+    Toggle,
+    Dropdown,
+    SegmentedControl,
+    NumberStepper,
+    EmptyState,
+    InlineLoader,
+    Skeleton,
+    Pagination,
+    Table,
+    TableCellDirective,
+    PriceIndicator,
+    PieChart,
+    Legend,
+    PieChartContainer,
+    TimeAgoPipe,
+    CandlestickChart,
+    AreaChart,
+    Slider,
+    Drawer,
+    FormatCurrencyPipe,
+    CountryNamePipe
+  ],
   templateUrl: './design-system.html',
-  styleUrls: ['./design-system.scss'],
+  styleUrl: './design-system.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class DesignSystem {
-  private toastService = inject(ToastService);
-  protected dialogService = inject(DialogService);
+export class DesignSystem implements OnInit, AfterViewInit {
+  readonly authStatus = AuthStatus;
 
-  navigation: DocSection[] = [
+  private readonly authService = inject(AuthService);
+  private readonly toastService = inject(ToastService);
+  protected readonly dialogService = inject(DialogService);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly mobilePillBarRef = viewChild<ElementRef<HTMLDivElement>>('mobilePillBar');
+  private readonly mobilePillButtons = viewChildren<ElementRef<HTMLButtonElement>>('mobilePillBtn');
+
+  private isProgrammaticScroll = false;
+  private programmaticScrollTimer?: ReturnType<typeof setTimeout>;
+  private scrollRafId: number | null = null;
+
+  readonly isLoggedIn = this.authService.isLoggedIn;
+  readonly showAuth = computed(() => this.authService.showAuthDialog().show);
+
+  readonly previewTheme = signal<'dark' | 'light'>('dark');
+  readonly activeItemId = signal<string>('logo');
+
+  readonly navigation: DocSection[] = [
     {
       title: 'Foundations & Branding',
       items: [
@@ -124,13 +195,15 @@ export class DesignSystem {
     }
   ];
 
-  colorGroups = [
+  readonly flatNavItems = this.navigation.flatMap(section => section.items);
+
+  readonly colorGroups = [
     {
       group: 'Background & Surface',
       tokens: [
         { name: 'Background', variable: '--background' },
         { name: 'Surface', variable: '--surface' },
-        { name: 'Surface Sec', variable: '--surface-secondary' },
+        { name: 'Surface Sec', variable: '--surface-secondary' }
       ]
     },
     {
@@ -138,7 +211,7 @@ export class DesignSystem {
       tokens: [
         { name: 'Border', variable: '--border' },
         { name: 'Outline BG', variable: '--outline-bg' },
-        { name: 'Outline Border', variable: '--outline-border' },
+        { name: 'Outline Border', variable: '--outline-border' }
       ]
     },
     {
@@ -146,7 +219,7 @@ export class DesignSystem {
       tokens: [
         { name: 'Primary', variable: '--primary' },
         { name: 'Secondary', variable: '--secondary' },
-        { name: 'Accent', variable: '--accent' },
+        { name: 'Accent', variable: '--accent' }
       ]
     },
     {
@@ -154,7 +227,7 @@ export class DesignSystem {
       tokens: [
         { name: 'Success', variable: '--success' },
         { name: 'Danger', variable: '--danger' },
-        { name: 'Warning', variable: '--warning' },
+        { name: 'Warning', variable: '--warning' }
       ]
     },
     {
@@ -164,7 +237,7 @@ export class DesignSystem {
         { name: 'Chart 2', variable: '--chart-2' },
         { name: 'Chart 3', variable: '--chart-3' },
         { name: 'Chart 4', variable: '--chart-4' },
-        { name: 'Chart 5', variable: '--chart-5' },
+        { name: 'Chart 5', variable: '--chart-5' }
       ]
     }
   ];
@@ -203,13 +276,13 @@ export class DesignSystem {
   selectedFramework = null;
 
   countryOptions: DropdownOption[] = [
-    { label: 'United States', value: 'us', icon: '🇺🇸' },
-    { label: 'United Kingdom', value: 'uk', icon: '🇬🇧' },
-    { label: 'Canada', value: 'ca', icon: '🇨🇦' },
-    { label: 'Australia', value: 'au', icon: '🇦🇺' },
-    { label: 'Germany', value: 'de', icon: '🇩🇪' },
-    { label: 'Japan', value: 'jp', icon: '🇯🇵' },
-    { label: 'India', value: 'in', icon: '🇮🇳' }
+    { label: 'United States', value: 'us', icon: '' },
+    { label: 'United Kingdom', value: 'uk', icon: '' },
+    { label: 'Canada', value: 'ca', icon: '' },
+    { label: 'Australia', value: 'au', icon: '' },
+    { label: 'Germany', value: 'de', icon: '' },
+    { label: 'Japan', value: 'jp', icon: '' },
+    { label: 'India', value: 'in', icon: '' }
   ];
   selectedCountry = null;
 
@@ -286,7 +359,7 @@ export class DesignSystem {
     Array.from({ length: 100 }).map((_, i) => {
       const date = new Date('2026-01-01T09:15:00');
       date.setDate(date.getDate() + i);
-      const base = 150 + Math.sin(i * 0.1) * 20 + (i * 0.5);
+      const base = 150 + Math.sin(i * 0.1) * 20 + i * 0.5;
       return {
         time: date,
         open: base,
@@ -301,7 +374,7 @@ export class DesignSystem {
     Array.from({ length: 100 }).map((_, i) => {
       const date = new Date('2026-01-01T09:15:00');
       date.setDate(date.getDate() + i);
-      const base = 50000 + Math.sin(i * 0.1) * 5000 + (i * 200);
+      const base = 50000 + Math.sin(i * 0.1) * 5000 + i * 200;
       return {
         time: date,
         value: base + (Math.random() * 1000 - 500)
@@ -320,6 +393,158 @@ export class DesignSystem {
   protected readonly threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
   protected readonly oneYearAgo = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
 
+  constructor() {
+    effect(() => {
+      const itemId = this.activeItemId();
+      if (isPlatformBrowser(this.platformId)) {
+        this.centerActiveMobilePill(itemId);
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId) && !window.location.hash) {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  ngAfterViewInit(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+
+    const onScrollOrResize = () => {
+      if (this.scrollRafId !== null) {
+        return;
+      }
+      this.scrollRafId = window.requestAnimationFrame(() => {
+        this.scrollRafId = null;
+        this.updateActiveItemFromScroll();
+      });
+    };
+
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    this.updateActiveItemFromScroll();
+
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+      if (this.scrollRafId !== null) {
+        window.cancelAnimationFrame(this.scrollRafId);
+      }
+      if (this.programmaticScrollTimer) {
+        clearTimeout(this.programmaticScrollTimer);
+      }
+    });
+  }
+
+  private updateActiveItemFromScroll(): void {
+    if (this.isProgrammaticScroll || typeof document === 'undefined') {
+      return;
+    }
+
+    const docEl = document.documentElement;
+    if (window.innerHeight + window.scrollY >= docEl.scrollHeight - 40) {
+      const lastId = this.flatNavItems[this.flatNavItems.length - 1].id;
+      if (this.activeItemId() !== lastId) {
+        this.activeItemId.set(lastId);
+      }
+      return;
+    }
+
+    const triggerOffset = window.innerWidth < 1024 ? 164 : 128;
+    let currentId = this.flatNavItems[0].id;
+
+    for (const item of this.flatNavItems) {
+      const el = document.getElementById(item.id);
+      if (el && el.getBoundingClientRect().top <= triggerOffset) {
+        currentId = item.id;
+      }
+    }
+
+    if (this.activeItemId() !== currentId) {
+      this.activeItemId.set(currentId);
+    }
+  }
+
+  private centerActiveMobilePill(itemId: string): void {
+    const container = this.mobilePillBarRef()?.nativeElement;
+    if (!container || container.scrollWidth <= container.clientWidth) {
+      return;
+    }
+
+    const index = this.flatNavItems.findIndex(item => item.id === itemId);
+    if (index < 0) {
+      return;
+    }
+
+    const pillEl = this.mobilePillButtons()[index]?.nativeElement;
+    if (!pillEl) {
+      return;
+    }
+
+    const maxScrollLeft = container.scrollWidth - container.clientWidth;
+    const desiredLeft = pillEl.offsetLeft - container.clientWidth / 2 + pillEl.offsetWidth / 2;
+    const clampedLeft = Math.max(0, Math.min(desiredLeft, maxScrollLeft));
+
+    if (typeof container.scrollTo === 'function') {
+      container.scrollTo({ left: clampedLeft, behavior: 'smooth' });
+    } else {
+      container.scrollLeft = clampedLeft;
+    }
+  }
+
+  setPreviewTheme(theme: 'dark' | 'light'): void {
+    this.previewTheme.set(theme);
+  }
+
+  scrollTo(id: string): void {
+    this.activeItemId.set(id);
+    if (!isPlatformBrowser(this.platformId)) return;
+
+    const element = document.getElementById(id);
+    if (element) {
+      this.isProgrammaticScroll = true;
+      if (this.programmaticScrollTimer) {
+        clearTimeout(this.programmaticScrollTimer);
+      }
+      this.programmaticScrollTimer = setTimeout(() => {
+        this.isProgrammaticScroll = false;
+      }, 650);
+
+      const headerOffset = window.innerWidth < 1024 ? 142 : 96;
+      const y = element.getBoundingClientRect().top + window.scrollY - headerOffset;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    }
+  }
+
+  showAuthDialog(status: AuthStatus): void {
+    this.authService.showAuthDialog.set({
+      show: true,
+      status
+    });
+  }
+
+  logoutUser(): void {
+    this.dialogService.open({
+      title: 'Log Out',
+      message: 'Are you sure you want to log out of your session?',
+      primaryLabel: 'Log Out',
+      secondaryLabel: 'Cancel',
+      onPrimary: () => {
+        this.authService.logout().subscribe();
+      }
+    });
+  }
+
+  closeAuth(): void {
+    this.authService.showAuthDialog.update(state => ({
+      ...state,
+      show: false
+    }));
+  }
+
   protected toggleContainerLoading(): void {
     this.containerIsLoading.update(v => !v);
   }
@@ -332,24 +557,15 @@ export class DesignSystem {
     this.activeLegendId.set(id);
   }
 
-  protected toggleTableLoading() {
+  protected toggleTableLoading(): void {
     this.tableIsLoading.update(v => !v);
-  }
-
-  scrollTo(id: string): void {
-    const element = document.getElementById(id);
-    if (element) {
-      const y = element.getBoundingClientRect().top + window.scrollY - 80;
-      window.scrollTo({ top: y, behavior: 'smooth' });
-    }
   }
 
   async copyCode(code: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(code);
       this.toastService.success('Copied to clipboard!', { position: 'bottom-right' });
-    } catch (err) {
-      console.error('Failed to copy code: ', err);
+    } catch {
       this.toastService.danger('Failed to copy code to clipboard', { position: 'bottom-right' });
     }
   }
@@ -375,7 +591,7 @@ export class DesignSystem {
       duration: 10000,
       action: {
         label: 'Review',
-        onClick: () => console.log('Action clicked!')
+        onClick: () => this.toastService.success('Policy review opened.')
       }
     });
   }
@@ -387,11 +603,10 @@ export class DesignSystem {
   }
 
   handleEmptyStateAction(): void {
-    console.log('Empty state action clicked!');
     this.toastService.success('Action triggered from empty state.');
   }
 
-  triggerStandardDialog() {
+  triggerStandardDialog(): void {
     this.dialogService.open({
       title: 'Action Completed',
       message: 'Your settings have been saved successfully. You can now continue using the application.',
@@ -399,24 +614,27 @@ export class DesignSystem {
     });
   }
 
-  triggerConfirmDialog() {
+  triggerConfirmDialog(): void {
     this.dialogService.open({
       title: 'Rich Text Dialog',
       messageHtml: 'A total of <strong>30,000.00 INR</strong> will be locked securely.',
-      primaryLabel: 'Confirm'
+      primaryLabel: 'Confirm',
+      secondaryLabel: 'Cancel',
+      primaryVariant: 'primary'
     });
   }
 
-  triggerBlockingDialog() {
+  triggerBlockingDialog(): void {
     this.dialogService.open({
       title: 'Session Expired',
       message: 'Your authentication session has expired due to inactivity. Please log in again to continue.',
       primaryLabel: 'Log In',
+      primaryVariant: 'danger',
       isBlocking: true
     });
   }
 
-  openDrawer(pos: DrawerPosition) {
+  openDrawer(pos: DrawerPosition): void {
     this.drawerPosition.set(pos);
     this.drawerOpen.set(true);
   }

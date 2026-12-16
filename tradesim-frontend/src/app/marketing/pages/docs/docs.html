@@ -1,0 +1,554 @@
+<div class="docs-page">
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="orb orb--blue"></div>
+        <div class="orb orb--cyan"></div>
+    </div>
+
+    <nav class="docs-nav">
+        <div class="docs-nav__inner">
+            <a routerLink="/" class="brand-link">
+                <svg viewBox="0 0 100 100" width="30" height="30" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M 10 20 H 90 L 70 40 H 50 V 60 L 30 80 V 40 H 10 Z" fill="#f8fafc" />
+                    <path d="M 38 80 L 52 66 V 80 Z" fill="#3b82f6" />
+                    <path d="M 57 80 V 61 L 71 47 V 80 Z" fill="#3b82f6" />
+                    <path d="M 76 80 V 42 L 90 28 V 80 Z" fill="#3b82f6" />
+                </svg>
+                <span class="brand-text">Trade<span class="accent">Sim</span></span>
+                <span class="brand-pill">Docs</span>
+            </a>
+
+            <div class="docs-nav__links">
+                <a routerLink="/">Home</a>
+                <a routerLink="/docs" class="active">Platform Guide</a>
+                <a routerLink="/components">Components</a>
+            </div>
+
+            <div class="docs-nav__actions">
+                @if (!isLoggedIn()) {
+                <button type="button" class="btn-ghost" (click)="showAuthDialog(authStatus.Login)">Log In</button>
+                <button type="button" class="btn-primary" (click)="showAuthDialog(authStatus.Register)">Start
+                    Trading</button>
+                } @else {
+                <button type="button" class="btn-ghost" (click)="logoutUser()">Log Out</button>
+                <a class="btn-primary" routerLink="/app">Dashboard</a>
+                }
+            </div>
+        </div>
+    </nav>
+
+    <div class="mobile-pill-bar" #mobilePillBar role="navigation" aria-label="Guide sections">
+        @for (item of navItems; track item.id) {
+        <button type="button" #mobilePillBtn class="pill-btn" [class.active]="activeSection() === item.id"
+            (click)="scrollToSection(item.id)">
+            {{ item.label }}
+        </button>
+        }
+    </div>
+
+    <div class="docs-shell">
+        <aside class="docs-toc" aria-label="Table of contents">
+            <div class="toc-sticky">
+                <span class="toc-eyebrow">On This Page</span>
+                <div class="toc-list">
+                    @for (item of navItems; track item.id) {
+                    <button type="button" class="toc-link" [class.active]="activeSection() === item.id"
+                        (click)="scrollToSection(item.id)">
+                        {{ item.label }}
+                    </button>
+                    }
+                </div>
+
+                <div class="toc-card">
+                    <span class="toc-card__title">Design System</span>
+                    <p>Browse every custom Angular component, chart, and pipe built for TradeSim.</p>
+                    <a routerLink="/components" class="toc-card__link">
+                        Open Components
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                    </a>
+                </div>
+            </div>
+        </aside>
+
+        <main class="docs-main">
+            <header class="docs-hero">
+                <span class="eyebrow-badge">Interactive Platform Guide</span>
+                <h1>How TradeSim Works Under the Hood</h1>
+                <p>
+                    TradeSim is a full-stack multi-exchange market simulator powered by a live Price-Time Priority
+                    matching engine, multi-currency FX wallets, automated margin risk checks, corporate IPO workflows,
+                    and autonomous trading bots.
+                </p>
+                <div class="hero-metrics">
+                    <div class="metric-pill">
+                        <strong>2+</strong>
+                        <span>Global Exchanges</span>
+                    </div>
+                    <div class="metric-pill">
+                        <strong>3 Roles</strong>
+                        <span>Trader • Rep • Admin</span>
+                    </div>
+                    <div class="metric-pill">
+                        <strong>5x</strong>
+                        <span>Margin Leverage</span>
+                    </div>
+                    <div class="metric-pill">
+                        <strong>4 Agents</strong>
+                        <span>Autonomous Bot Fleet</span>
+                    </div>
+                </div>
+            </header>
+
+            <section id="quick-start" class="guide-section">
+                <div class="section-heading">
+                    <span class="section-step">01</span>
+                    <div>
+                        <h2>Quick-Start Walkthrough</h2>
+                        <p>Explore the entire trading lifecycle in under two minutes.</p>
+                    </div>
+                </div>
+
+                <div class="quickstart-grid">
+                    <div class="qs-card">
+                        <div class="qs-card__num">1</div>
+                        <h3>Fund Your Wallet</h3>
+                        <p>Register with OTP verification, reveal your linked bank balance in Settings, and deposit base
+                            currency into your trading wallet.</p>
+                    </div>
+                    <div class="qs-card">
+                        <div class="qs-card__num">2</div>
+                        <h3>Trade Live Markets</h3>
+                        <p>Open Market Overview, inspect multi-timeframe candlesticks on NSE or NASDAQ, and submit a
+                            Market or Limit order.</p>
+                    </div>
+                    <div class="qs-card">
+                        <div class="qs-card__num">3</div>
+                        <h3>Audit Portfolio &amp; Ledger</h3>
+                        <p>Verify real-time P&amp;L rollup in Portfolio, inspect every margin lock and fill in the
+                            Wallet Ledger, or subscribe to open IPOs.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="matching-engine" class="guide-section">
+                <div class="section-heading">
+                    <span class="section-step">02</span>
+                    <div>
+                        <h2>Matching Engine &amp; Order Lifecycle</h2>
+                        <p>In-memory per-stock order books execute trades with strict Price-Time Priority and
+                            circuit-breaker price bands.</p>
+                    </div>
+                </div>
+
+                <div class="interactive-panel">
+                    <div class="panel-copy">
+                        <h3>Try the Live Order Book</h3>
+                        <p>
+                            Bids sort highest price first; asks sort lowest price first. Equal prices break ties by
+                            earliest timestamp. Click an action below to watch liquidity sweep across levels.
+                        </p>
+
+                        <div class="spec-chips">
+                            <div class="spec-chip">
+                                <strong>MARKET / LIMIT</strong>
+                                <span>Order Types</span>
+                            </div>
+                            <div class="spec-chip">
+                                <strong>DAY • IOC • GTC</strong>
+                                <span>Time-In-Force</span>
+                            </div>
+                            <div class="spec-chip">
+                                <strong>Price Band Guard</strong>
+                                <span>Circuit Breaker</span>
+                            </div>
+                        </div>
+
+                        <div class="sim-controls">
+                            <button type="button" class="sim-btn sim-btn--buy" (click)="simulateMarketBuy()">
+                                Market Buy 150
+                            </button>
+                            <button type="button" class="sim-btn sim-btn--sell" (click)="simulateMarketSell()">
+                                Market Sell 120
+                            </button>
+                            <button type="button" class="sim-btn sim-btn--neutral" (click)="simulateRestingLimitBid()">
+                                + Limit Bid (60)
+                            </button>
+                            <button type="button" class="sim-btn sim-btn--ghost" (click)="resetOrderBook()">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="orderbook-widget">
+                        <div class="ob-header">
+                            <span class="ob-symbol">RELIANCE • NSE</span>
+                            <span class="ob-ltp">LTP: ₹{{ lastExecutionPrice() | number:'1.2-2' }}</span>
+                        </div>
+
+                        <div class="ob-table-head">
+                            <span>Price (INR)</span>
+                            <span>Qty</span>
+                            <span>Time</span>
+                        </div>
+
+                        <div class="ob-side">
+                            @for (level of asks(); track level.id) {
+                            <div class="ob-row ob-row--ask" [class.is-highlighted]="level.highlighted">
+                                <div class="ob-depth ob-depth--ask" [style.width.%]="depthWidth(level.qty)"></div>
+                                <span class="price">₹{{ level.price | number:'1.2-2' }}</span>
+                                <span class="qty">{{ level.qty }}</span>
+                                <span class="time">{{ level.time }}</span>
+                            </div>
+                            } @empty {
+                            <div class="ob-empty">Ask liquidity swept — click Reset</div>
+                            }
+                        </div>
+
+                        <div class="ob-spread">
+                            <span>Spread</span>
+                            <strong>₹{{ spreadAmount() | number:'1.2-2' }}</strong>
+                        </div>
+
+                        <div class="ob-side">
+                            @for (level of bids(); track level.id) {
+                            <div class="ob-row ob-row--bid" [class.is-highlighted]="level.highlighted">
+                                <div class="ob-depth ob-depth--bid" [style.width.%]="depthWidth(level.qty)"></div>
+                                <span class="price">₹{{ level.price | number:'1.2-2' }}</span>
+                                <span class="qty">{{ level.qty }}</span>
+                                <span class="time">{{ level.time }}</span>
+                            </div>
+                            } @empty {
+                            <div class="ob-empty">Bid liquidity swept — click Reset</div>
+                            }
+                        </div>
+
+                        @if (fillLog().length > 0) {
+                        <div class="ob-fills">
+                            <span class="ob-fills__title">Recent Matches</span>
+                            @for (fill of fillLog(); track fill.id) {
+                            <div class="fill-item">
+                                <span class="fill-side" [class.buy]="fill.side === 'BUY'"
+                                    [class.sell]="fill.side === 'SELL'">{{ fill.side }}</span>
+                                <span>{{ fill.qty }} @ ₹{{ fill.price | number:'1.2-2' }}</span>
+                                <span class="fill-badge">{{ fill.status }}</span>
+                            </div>
+                            }
+                        </div>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <section id="wallet-risk" class="guide-section">
+                <div class="section-heading">
+                    <span class="section-step">03</span>
+                    <div>
+                        <h2>Multi-Currency Wallet, FX &amp; Margin Risk</h2>
+                        <p>Isolated currency buckets with live Frankfurter FX rates, double-entry ledger entries, and
+                            automated margin liquidation.</p>
+                    </div>
+                </div>
+
+                <div class="flow-strip">
+                    <div class="flow-node">
+                        <span class="flow-node__tag">Step 1</span>
+                        <strong>Simulated Bank</strong>
+                        <p>Password-gated balance</p>
+                    </div>
+                    <div class="flow-arrow" aria-hidden="true">→</div>
+                    <div class="flow-node">
+                        <span class="flow-node__tag">Step 2</span>
+                        <strong>Currency Buckets</strong>
+                        <p>INR • USD • EUR + FX Fees</p>
+                    </div>
+                    <div class="flow-arrow" aria-hidden="true">→</div>
+                    <div class="flow-node">
+                        <span class="flow-node__tag">Step 3</span>
+                        <strong>Margin Lock (5x)</strong>
+                        <p>20% cash + 80% margin loan</p>
+                    </div>
+                    <div class="flow-arrow" aria-hidden="true">→</div>
+                    <div class="flow-node">
+                        <span class="flow-node__tag">Step 4</span>
+                        <strong>Unified Ledger</strong>
+                        <p>Immutable audit trail</p>
+                    </div>
+                </div>
+
+                <div class="risk-sim-card">
+                    <div class="risk-sim-card__top">
+                        <div>
+                            <h3>Interactive Margin Liquidation Simulator</h3>
+                            <p>Drag the market drawdown slider on a 5x leveraged ₹1,00,000 position (₹20,000 cash +
+                                ₹80,000 margin loan) to see how <code>RiskService</code> and
+                                <code>LiquidationScheduler</code> react.
+                            </p>
+                        </div>
+                        <span class="risk-pill" [class.safe]="riskSimulation().status === 'SAFE'"
+                            [class.warning]="riskSimulation().status === 'WARNING'"
+                            [class.liquidation]="riskSimulation().status === 'LIQUIDATION'">
+                            {{ riskSimulation().status }}
+                        </span>
+                    </div>
+
+                    <div class="slider-block">
+                        <div class="slider-labels">
+                            <span>Simulated Stock Price Drop</span>
+                            <strong>-{{ priceDropPercent() }}%</strong>
+                        </div>
+                        <input type="range" min="0" max="20" step="1" [value]="priceDropPercent()"
+                            (input)="onPriceDropInput($event)" aria-label="Simulated price drop percentage" />
+                    </div>
+
+                    <div class="risk-metrics">
+                        <div class="risk-metric">
+                            <span>Position Value</span>
+                            <strong>₹{{ riskSimulation().currentPositionValue | number:'1.0-0' }}</strong>
+                        </div>
+                        <div class="risk-metric">
+                            <span>Unrealized P&amp;L</span>
+                            <strong class="neg">-₹{{ (-riskSimulation().unrealizedPnl) | number:'1.0-0' }}</strong>
+                        </div>
+                        <div class="risk-metric">
+                            <span>Remaining Equity</span>
+                            <strong>₹{{ riskSimulation().equity | number:'1.0-0' }}</strong>
+                        </div>
+                        <div class="risk-metric">
+                            <span>Maintenance Floor (25%)</span>
+                            <strong>₹{{ riskSimulation().maintenanceFloor | number:'1.0-0' }}</strong>
+                        </div>
+                    </div>
+
+                    <div class="health-bar">
+                        <div class="health-bar__fill" [style.width.%]="riskSimulation().marginRatio"
+                            [class.safe]="riskSimulation().status === 'SAFE'"
+                            [class.warning]="riskSimulation().status === 'WARNING'"
+                            [class.liquidation]="riskSimulation().status === 'LIQUIDATION'"></div>
+                    </div>
+
+                    <p class="risk-note">
+                        @if (riskSimulation().status === 'SAFE') {
+                        Account equity comfortably exceeds the maintenance margin floor. Normal trading and margin usage
+                        remain active.
+                        } @else if (riskSimulation().status === 'WARNING') {
+                        Equity is approaching the maintenance threshold. Deposit funds or reduce exposure to avoid
+                        forced liquidation.
+                        } @else {
+                        Equity breached the maintenance margin floor. LiquidationScheduler cancels open orders and
+                        executes market sells to repay the margin loan.
+                        }
+                    </p>
+                </div>
+            </section>
+
+            <section id="roles" class="guide-section">
+                <div class="section-heading">
+                    <span class="section-step">04</span>
+                    <div>
+                        <h2>Role-Based Portals</h2>
+                        <p>Switch roles to inspect every workflow built across TradeSim’s three segregated workspaces.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="role-tabs" role="tablist" aria-label="Platform roles">
+                    <button type="button" role="tab" [attr.aria-selected]="activeRole() === 'TRADER'"
+                        [class.active]="activeRole() === 'TRADER'" (click)="selectRole('TRADER')">
+                        Retail Trader
+                    </button>
+                    <button type="button" role="tab" [attr.aria-selected]="activeRole() === 'REPRESENTATIVE'"
+                        [class.active]="activeRole() === 'REPRESENTATIVE'" (click)="selectRole('REPRESENTATIVE')">
+                        Company Representative
+                    </button>
+                    <button type="button" role="tab" [attr.aria-selected]="activeRole() === 'ADMIN'"
+                        [class.active]="activeRole() === 'ADMIN'" (click)="selectRole('ADMIN')">
+                        Exchange Admin
+                    </button>
+                </div>
+
+                <div class="role-panel">
+                    <div class="role-panel__intro">
+                        <h3>{{ roleWorkflows[activeRole()].title }}</h3>
+                        <p>{{ roleWorkflows[activeRole()].subtitle }}</p>
+                    </div>
+
+                    <div class="accordion-list">
+                        @for (wf of roleWorkflows[activeRole()].workflows; track wf.id) {
+                        <div class="accordion-item" [class.is-open]="expandedWorkflowId() === wf.id">
+                            <button type="button" class="accordion-trigger"
+                                [attr.aria-expanded]="expandedWorkflowId() === wf.id" (click)="toggleWorkflow(wf.id)">
+                                <div class="accordion-trigger__left">
+                                    <span class="wf-title">{{ wf.title }}</span>
+                                    <span class="wf-badge">{{ wf.badge }}</span>
+                                </div>
+                                <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+
+                            <div class="accordion-body">
+                                <div class="accordion-body__inner">
+                                    <p class="wf-summary">{{ wf.summary }}</p>
+                                    <div class="wf-steps" role="list">
+                                        @for (step of wf.steps; track step; let i = $index) {
+                                        <div class="wf-step" role="listitem">
+                                            <span class="wf-step__num">{{ i + 1 }}.</span>
+                                            <span>{{ step }}</span>
+                                        </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <section id="simulation" class="guide-section">
+                <div class="section-heading">
+                    <span class="section-step">05</span>
+                    <div>
+                        <h2>Autonomous Market &amp; Corporate Simulation</h2>
+                        <p>Four trading bot archetypes keep order books liquid around the clock while corporate bots
+                            run realistic listing and IPO lifecycles.</p>
+                    </div>
+                </div>
+
+                <div class="regime-card">
+                    <div class="regime-tabs" role="tablist" aria-label="Market regimes">
+                        @for (regime of regimes; track regime.key) {
+                        <button type="button" role="tab" [attr.aria-selected]="activeRegime() === regime.key"
+                            [class.active]="activeRegime() === regime.key" (click)="selectRegime(regime.key)">
+                            {{ regime.label }}
+                        </button>
+                        }
+                    </div>
+
+                    <div class="regime-body">
+                        <div class="regime-chart">
+                            <svg viewBox="0 0 460 150" preserveAspectRatio="none" class="regime-svg">
+                                <defs>
+                                    <linearGradient id="regimeFillPrimary" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35" />
+                                        <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
+                                    </linearGradient>
+                                    <linearGradient id="regimeFillSuccess" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#10b981" stop-opacity="0.35" />
+                                        <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+                                    </linearGradient>
+                                    <linearGradient id="regimeFillDanger" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#ef4444" stop-opacity="0.35" />
+                                        <stop offset="100%" stop-color="#ef4444" stop-opacity="0" />
+                                    </linearGradient>
+                                    <linearGradient id="regimeFillWarning" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.35" />
+                                        <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+                                    </linearGradient>
+                                </defs>
+                                <line x1="10" y1="88" x2="450" y2="88" class="anchor-line" />
+                                <path [attr.d]="selectedRegimeSpec().areaPath" class="regime-area"
+                                    [class]="'regime-area--' + selectedRegimeSpec().accent" />
+                                <path [attr.d]="selectedRegimeSpec().svgPath" class="regime-line"
+                                    [class]="'regime-line--' + selectedRegimeSpec().accent" />
+                            </svg>
+                            <span class="anchor-caption">Dashed line: Fundamental Median Anchor</span>
+                        </div>
+
+                        <div class="regime-info">
+                            <div class="regime-info__head">
+                                <h3>{{ selectedRegimeSpec().label }}</h3>
+                                <span class="regime-tag" [class]="'regime-tag--' + selectedRegimeSpec().accent">{{
+                                    selectedRegimeSpec().tag }}</span>
+                            </div>
+                            <p>{{ selectedRegimeSpec().description }}</p>
+
+                            <div class="regime-stats">
+                                <div>
+                                    <span>Retail Order Flow</span>
+                                    <strong>{{ selectedRegimeSpec().retailBuySplit }}</strong>
+                                </div>
+                                <div>
+                                    <span>Trend Follower Bound</span>
+                                    <strong>{{ selectedRegimeSpec().trendCap }}</strong>
+                                </div>
+                                <div>
+                                    <span>Anchor Pull</span>
+                                    <strong>{{ selectedRegimeSpec().anchorTarget }}</strong>
+                                </div>
+                                <div>
+                                    <span>MM Spread</span>
+                                    <strong>{{ selectedRegimeSpec().spreadBoost }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sub-label-row">
+                    <span class="sub-eyebrow">Trading Bot Archetypes</span>
+                    <span class="sub-caption">4 autonomous agent types driving live liquidity &amp; price
+                        discovery</span>
+                </div>
+
+                <div class="archetype-grid">
+                    @for (bot of botArchetypes; track bot.name) {
+                    <div class="archetype-card">
+                        <div class="archetype-card__head">
+                            <h4>{{ bot.name }}</h4>
+                            <span class="arch-pill" [class]="'arch-pill--' + bot.accent">{{ bot.role }}</span>
+                        </div>
+                        <p>{{ bot.detail }}</p>
+                    </div>
+                    }
+                </div>
+            </section>
+
+            <section id="architecture" class="guide-section">
+                <div class="section-heading">
+                    <span class="section-step">06</span>
+                    <div>
+                        <h2>System Architecture &amp; Custom UI Kit</h2>
+                        <p>Engineered end-to-end with zero external UI component frameworks.</p>
+                    </div>
+                </div>
+
+                <div class="arch-grid">
+                    @for (item of architectureCards; track item.title) {
+                    <div class="arch-card">
+                        <span class="arch-card__tag">{{ item.tag }}</span>
+                        <h3>{{ item.title }}</h3>
+                        <p>{{ item.detail }}</p>
+                    </div>
+                    }
+                </div>
+
+                <div class="design-system-banner">
+                    <div class="ds-banner__copy">
+                        <span class="eyebrow-badge">Custom Component Library</span>
+                        <h3>Inspect Every TradeSim UI Component Live</h3>
+                        <p>
+                            Every candlestick chart, area chart, donut chart, drawer, modal, range slider, segmented
+                            control, data table, and toast notification in TradeSim was crafted from scratch with
+                            Angular Signals and CSS custom properties.
+                        </p>
+                    </div>
+                    <a routerLink="/components" class="btn-primary btn-lg">
+                        <span>Explore Component Library</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                    </a>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    @if (showAuth()) {
+    <app-auth (showAuth)="closeAuth()" />
+    }
+</div>

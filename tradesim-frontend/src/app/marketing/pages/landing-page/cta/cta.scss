@@ -65,6 +65,11 @@ $accent-hover: #2563eb;
 
 .cta-actions {
   margin-top: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
 }
 
 .btn-primary {
@@ -110,5 +115,37 @@ $accent-hover: #2563eb;
       width: 16px;
       height: 16px;
     }
+  }
+}
+
+.btn-outline {
+  background: rgba(255, 255, 255, 0.03);
+  color: $text-primary;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: all 0.25s ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(59, 130, 246, 0.45);
+    transform: translateY(-1px);
+  }
+
+  &.btn-large {
+    padding: 0.875rem 2rem;
+    font-size: 1.05rem;
+    border-radius: 100px;
+  }
+
+  @media (max-width: 480px) {
+    padding: 0.75rem 1.5rem;
+    font-size: 0.95rem;
   }
 }
