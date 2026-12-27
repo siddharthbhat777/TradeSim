@@ -1,0 +1,75 @@
+name: Deploy TradeSim to OCI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: tradesim-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: tradesim-backend/pom.xml
+
+      - name: Build Spring Boot JAR
+        working-directory: tradesim-backend
+        run: |
+          sed -i 's/\r$//' mvnw
+          chmod +x mvnw
+          ./mvnw clean package -DskipTests
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tradesim-frontend/package-lock.json
+
+      - name: Build Angular production bundle
+        working-directory: tradesim-frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy to tradesim-app
+        env:
+          OCI_APP_HOST: ${{ secrets.OCI_APP_HOST }}
+          OCI_SSH_USER: ${{ secrets.OCI_SSH_USER }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$OCI_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$OCI_APP_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/deploy_key "$OCI_SSH_USER@$OCI_APP_HOST" "rm -rf ~/tradesim-app/frontend_new && mkdir -p ~/tradesim-app/frontend_new"
+
+          scp -i ~/.ssh/deploy_key tradesim-backend/target/tradesim.jar "$OCI_SSH_USER@$OCI_APP_HOST:~/tradesim-app/backend/tradesim.jar.new"
+          scp -i ~/.ssh/deploy_key -r tradesim-frontend/dist/tradesim-frontend/browser/. "$OCI_SSH_USER@$OCI_APP_HOST:~/tradesim-app/frontend_new/"
+
+          ssh -i ~/.ssh/deploy_key "$OCI_SSH_USER@$OCI_APP_HOST" "
+            set -e
+            mv ~/tradesim-app/backend/tradesim.jar.new ~/tradesim-app/backend/tradesim.jar
+            chmod 644 ~/tradesim-app/backend/tradesim.jar
+            find ~/tradesim-app/frontend -mindepth 1 -delete
+            mv ~/tradesim-app/frontend_new/* ~/tradesim-app/frontend/
+            rm -rf ~/tradesim-app/frontend_new
+            chmod -R a+rX ~/tradesim-app/frontend
+            cd ~/tradesim-app
+            docker compose restart backend
+          "
