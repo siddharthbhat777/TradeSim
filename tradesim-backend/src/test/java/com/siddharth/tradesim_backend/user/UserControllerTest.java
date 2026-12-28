@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +43,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private DemoSettingsLockService demoSettingsLockService;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -91,6 +95,108 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.linkedBankName").value("HDFC Bank"))
                 .andExpect(jsonPath("$.themePreference").value("SYSTEM"))
                 .andExpect(jsonPath("$.username").value("sid"));
+    }
+
+    @Test
+    void authenticatedUserShouldFetchSettingsLockStatus() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).username("sid").password("password").role(Role.USER).accountStatus(AccountStatus.ACTIVE).build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        SettingsLockStatusResponse response = new SettingsLockStatusResponse(true, false, null, 0L);
+        when(demoSettingsLockService.getStatus(eq(userId))).thenReturn(response);
+
+        mockMvc.perform(get("/users/settings-lock")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.demoModeActive").value(true))
+                .andExpect(jsonPath("$.unlocked").value(false))
+                .andExpect(jsonPath("$.remainingSeconds").value(0));
+    }
+
+    @Test
+    void authenticatedUserShouldRequestSettingsUnlockOtp() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).username("sid").password("password").role(Role.USER).accountStatus(AccountStatus.ACTIVE).build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        mockMvc.perform(post("/users/settings-lock/otp/send")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk());
+
+        verify(demoSettingsLockService).requestUnlockOtp(eq(userId));
+    }
+
+    @Test
+    void authenticatedUserShouldUnlockSettingsWithValidOtp() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).username("sid").password("password").role(Role.USER).accountStatus(AccountStatus.ACTIVE).build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        UnlockSettingsRequest request = new UnlockSettingsRequest("123456");
+        SettingsLockStatusResponse response = new SettingsLockStatusResponse(true, true, Instant.now().plusSeconds(600), 600L);
+
+        when(demoSettingsLockService.unlockSettings(eq(userId), eq("123456"))).thenReturn(response);
+
+        mockMvc.perform(post("/users/settings-lock/unlock")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.demoModeActive").value(true))
+                .andExpect(jsonPath("$.unlocked").value(true))
+                .andExpect(jsonPath("$.remainingSeconds").value(600));
+    }
+
+    @Test
+    void unlockSettingsShouldRejectInvalidOtpFormat() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).username("sid").password("password").role(Role.USER).accountStatus(AccountStatus.ACTIVE).build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        UnlockSettingsRequest request = new UnlockSettingsRequest("123");
+
+        mockMvc.perform(post("/users/settings-lock/unlock")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.otp").exists());
+    }
+
+    @Test
+    void authenticatedUserShouldLockSettings() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).username("sid").password("password").role(Role.USER).accountStatus(AccountStatus.ACTIVE).build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        SettingsLockStatusResponse response = new SettingsLockStatusResponse(true, false, null, 0L);
+        when(demoSettingsLockService.lockSettings(eq(userId))).thenReturn(response);
+
+        mockMvc.perform(post("/users/settings-lock/lock")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unlocked").value(false));
+
+        verify(demoSettingsLockService).lockSettings(eq(userId));
+    }
+
+    @Test
+    void authenticatedUserShouldInitiateEmailChange() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).username("sid").password("password").role(Role.USER).accountStatus(AccountStatus.ACTIVE).build();
+        UserPrincipal principal = new UserPrincipal(user);
+
+        InitiateEmailChangeRequest request = new InitiateEmailChangeRequest("new@test.com");
+
+        mockMvc.perform(post("/users/email/change/initiate")
+                        .with(authentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+        verify(userService).initiateEmailChange(eq(userId), any(InitiateEmailChangeRequest.class));
     }
 
     @Test

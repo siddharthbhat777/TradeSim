@@ -84,6 +84,19 @@ describe('SimulationControls', () => {
     expect(toastServiceMock.success).toHaveBeenCalled();
   });
 
+  it('should toggle demo mode and emit demoModeChanged', () => {
+    const emitted: boolean[] = [];
+    component.demoModeChanged.subscribe((val) => emitted.push(val));
+
+    component.toggleIgnoreMarketHours(false);
+
+    expect(simulationServiceMock.updateConfig).toHaveBeenCalledWith({ ignoreMarketHours: false });
+    expect(emitted).toEqual([false]);
+    expect(toastServiceMock.success).toHaveBeenCalledWith(
+      'Demo Mode disabled (standard market hours and unlocked settings restored).'
+    );
+  });
+
   it('should update market regime when selecting a new scenario', () => {
     component.selectRegime('BULL_RUN');
 

@@ -14,8 +14,10 @@ import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
 import com.siddharth.tradesim_backend.risk.service.RiskService;
 import com.siddharth.tradesim_backend.scheduler.LiquidationScheduler;
+import com.siddharth.tradesim_backend.user.DemoSettingsLockService;
 import com.siddharth.tradesim_backend.user.UserService;
 import com.siddharth.tradesim_backend.user.dto.UserListResponse;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -64,6 +66,9 @@ class BotGuardrailsTest {
     @Mock
     private VisibilityFilterService visibilityFilterService;
 
+    @Mock
+    private DemoSettingsLockService demoSettingsLockService;
+
     @Test
     void shouldSkipNotificationsForBotUsers() {
         NotificationService notificationService = new NotificationService(notificationRepository, messagingTemplate, authRepository);
@@ -80,8 +85,7 @@ class BotGuardrailsTest {
 
     @Test
     void shouldDelegateUserDirectoryFilteringToVisibilityFilterService() {
-        NotificationService notificationService = new NotificationService(notificationRepository, messagingTemplate, authRepository);
-        UserService userService = new UserService(authRepository, orderRepository, orderLifecycleService, assignmentRepository, passwordEncoder, otpService, notificationService, visibilityFilterService);
+        UserService userService = getUserService();
 
         User human = User.builder().id(UUID.randomUUID()).fullName("Human").username("human").email("h@test.com").role(Role.USER).accountStatus(AccountStatus.ACTIVE).bot(false).build();
         User bot = User.builder().id(UUID.randomUUID()).fullName("Bot").username("bot").email("b@agents.tradesim.bot").role(Role.USER).accountStatus(AccountStatus.ACTIVE).bot(true).build();
@@ -95,6 +99,21 @@ class BotGuardrailsTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().username()).isEqualTo("human");
+    }
+
+    private @NonNull UserService getUserService() {
+        NotificationService notificationService = new NotificationService(notificationRepository, messagingTemplate, authRepository);
+        return new UserService(
+                authRepository,
+                orderRepository,
+                orderLifecycleService,
+                assignmentRepository,
+                passwordEncoder,
+                otpService,
+                notificationService,
+                visibilityFilterService,
+                demoSettingsLockService
+        );
     }
 
     @Test

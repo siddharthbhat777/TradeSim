@@ -32,7 +32,12 @@ import { AuthService } from '../../../services/auth/auth-service';
 import { UserService } from '../../../services/user/user-service';
 import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
 import { ThemeService } from '../../../services/theme-service';
-import { ResetPasswordRequest, SendOtpRequest, UserProfile } from '../../../models/user';
+import {
+  ResetPasswordRequest,
+  SendOtpRequest,
+  SettingsLockStatusResponse,
+  UserProfile
+} from '../../../models/user';
 import { OtpPurpose, Role } from '../../../constants/auth';
 import { SegmentedControl, SegmentOption } from '../../../shared/components/segmented-control/segmented-control';
 import { InlineLoader } from '../../../shared/components/loaders/inline-loader/inline-loader';
@@ -77,6 +82,18 @@ export class Settings implements OnInit, OnDestroy {
   readonly profile = signal<UserProfile | null>(null);
   readonly baseCurrency = signal('INR');
   readonly isLoading = signal(true);
+
+  readonly settingsLock = signal<SettingsLockStatusResponse | null>(null);
+  readonly isDemoModeActive = computed(() => this.settingsLock()?.demoModeActive ?? false);
+  readonly isSettingsLocked = computed(() => this.isDemoModeActive() && !(this.settingsLock()?.unlocked ?? true));
+  readonly unlockSecondsRemaining = signal(0);
+
+  readonly showUnlockModal = signal(false);
+  readonly unlockOtpSent = signal(false);
+  readonly isSendingUnlockOtp = signal(false);
+  readonly isVerifyingUnlockOtp = signal(false);
+  readonly isLockingSettings = signal(false);
+  readonly unlockOtpSecondsRemaining = signal(120);
 
   readonly isAdmin = computed(() => this.profile()?.role === Role.admin);
 
@@ -150,6 +167,10 @@ export class Settings implements OnInit, OnDestroy {
     { validators: passwordsMatch }
   );
 
+  readonly unlockForm = this.fb.nonNullable.group({
+    otp: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]]
+  });
+
   readonly balanceForm = this.fb.nonNullable.group({
     password: ['', Validators.required]
   });
@@ -163,13 +184,16 @@ export class Settings implements OnInit, OnDestroy {
   });
 
   readonly canRequestEmailVerification = computed(() => {
-    return !this.emailOtpActive()
+    return !this.isSettingsLocked()
+      && !this.emailOtpActive()
       && this.emailForm.controls.email.valid
       && this.emailValue() !== this.profile()?.email;
   });
 
   private emailTimer?: Subscription;
   private forgotTimer?: Subscription;
+  private unlockOtpTimer?: Subscription;
+  private unlockWindowTimer?: Subscription;
   private hasInteractedWithTheme = false;
 
   ngOnInit(): void {
@@ -180,9 +204,10 @@ export class Settings implements OnInit, OnDestroy {
 
     forkJoin({
       profile: this.userService.getProfile(),
-      account: accountRequest
+      account: accountRequest,
+      lockStatus: this.userService.getSettingsLockStatus().pipe(catchError(() => of(null)))
     }).subscribe({
-      next: ({ profile, account }) => {
+      next: ({ profile, account, lockStatus }) => {
         this.profile.set(profile);
         this.selectedTheme.set(profile.themePreference);
         this.themeService.setTheme(profile.themePreference);
@@ -196,6 +221,8 @@ export class Settings implements OnInit, OnDestroy {
           linkedBankName: profile.linkedBankName
         });
         this.emailForm.reset({ email: profile.email, otp: '' });
+
+        this.applyLockStatus(lockStatus);
         this.isLoading.set(false);
       },
       error: (error) => {
@@ -208,6 +235,94 @@ export class Settings implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.emailTimer?.unsubscribe();
     this.forgotTimer?.unsubscribe();
+    this.unlockOtpTimer?.unsubscribe();
+    this.unlockWindowTimer?.unsubscribe();
+  }
+
+  refreshSettingsLockStatus(): void {
+    this.userService.getSettingsLockStatus().subscribe({
+      next: (status) => this.applyLockStatus(status),
+      error: () => {
+      }
+    });
+  }
+
+  openUnlockModal(): void {
+    this.unlockOtpTimer?.unsubscribe();
+    this.unlockOtpSent.set(false);
+    this.unlockOtpSecondsRemaining.set(120);
+    this.unlockForm.reset();
+    this.showUnlockModal.set(true);
+  }
+
+  closeUnlockModal(): void {
+    this.unlockOtpTimer?.unsubscribe();
+    this.unlockOtpSent.set(false);
+    this.unlockOtpSecondsRemaining.set(120);
+    this.unlockForm.reset();
+    this.showUnlockModal.set(false);
+  }
+
+  sendUnlockOtp(): void {
+    this.isSendingUnlockOtp.set(true);
+
+    this.userService.sendSettingsUnlockOtp().subscribe({
+      next: () => {
+        this.isSendingUnlockOtp.set(false);
+        this.unlockOtpSent.set(true);
+        this.startUnlockOtpTimer();
+        this.toast.success('Verification OTP sent to your email.');
+      },
+      error: (error) => {
+        this.isSendingUnlockOtp.set(false);
+        this.toast.danger(this.errorMessage(error));
+      }
+    });
+  }
+
+  confirmUnlockSettings(): void {
+    if (this.unlockForm.invalid) {
+      this.unlockForm.markAllAsTouched();
+      return;
+    }
+
+    this.isVerifyingUnlockOtp.set(true);
+
+    this.userService.unlockSettings({ otp: this.unlockForm.controls.otp.value }).subscribe({
+      next: (status) => {
+        this.isVerifyingUnlockOtp.set(false);
+        this.closeUnlockModal();
+        this.applyLockStatus(status);
+        this.toast.success('Settings unlocked for editing.');
+      },
+      error: (error) => {
+        this.isVerifyingUnlockOtp.set(false);
+        this.setServerError(this.unlockForm.controls.otp, this.errorMessage(error));
+      }
+    });
+  }
+
+  lockSettingsNow(): void {
+    this.isLockingSettings.set(true);
+
+    this.userService.lockSettings().subscribe({
+      next: (status) => {
+        this.isLockingSettings.set(false);
+        this.applyLockStatus(status);
+        this.toast.info('Settings locked under Demo Mode protection.');
+      },
+      error: (error) => {
+        this.isLockingSettings.set(false);
+        this.toast.danger(this.errorMessage(error));
+      }
+    });
+  }
+
+  formatDuration(totalSeconds: number): string {
+    const safe = Math.max(0, totalSeconds);
+    const minutes = Math.floor(safe / 60);
+    const seconds = safe % 60;
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   }
 
   markThemeInteraction(): void {
@@ -215,6 +330,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   saveProfile(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     if (this.profileForm.invalid || this.profileForm.pristine) {
       this.profileForm.markAllAsTouched();
       return;
@@ -295,6 +414,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   confirmEmailChange(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     if (this.emailForm.controls.otp.invalid) {
       this.emailForm.controls.otp.markAsTouched();
       return;
@@ -323,7 +446,9 @@ export class Settings implements OnInit, OnDestroy {
     this.emailTimer?.unsubscribe();
     this.emailOtpActive.set(false);
     this.emailSecondsRemaining.set(120);
-    this.emailForm.controls.email.enable();
+    if (!this.isSettingsLocked()) {
+      this.emailForm.controls.email.enable();
+    }
     this.emailForm.reset({ email: this.profile()?.email ?? '', otp: '' });
 
     if (showToast) {
@@ -363,6 +488,9 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   openForgotPassword(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
     this.securityMode.set('forgot');
     this.standardPasswordForm.reset();
   }
@@ -376,6 +504,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   changePassword(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     if (this.standardPasswordForm.invalid) {
       this.standardPasswordForm.markAllAsTouched();
       return;
@@ -399,6 +531,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   sendForgotPasswordOtp(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     const email = this.profile()?.email;
     if (!email) return;
 
@@ -424,6 +560,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   resetPassword(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     if (this.forgotPasswordForm.invalid || !this.profile()?.email) {
       this.forgotPasswordForm.markAllAsTouched();
       return;
@@ -455,6 +595,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   requestDeactivation(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     this.dialog.open({
       title: 'Deactivate your account?',
       message: 'This cancels open orders and logs you out immediately.',
@@ -475,6 +619,10 @@ export class Settings implements OnInit, OnDestroy {
   }
 
   deactivateAccount(): void {
+    if (this.isSettingsLocked()) {
+      return;
+    }
+
     if (this.deactivateForm.invalid) {
       this.deactivateForm.markAllAsTouched();
       return;
@@ -500,6 +648,91 @@ export class Settings implements OnInit, OnDestroy {
     const errors = { ...control.errors };
     delete errors['server'];
     control.setErrors(Object.keys(errors).length ? errors : null);
+  }
+
+  private applyLockStatus(status: SettingsLockStatusResponse | null): void {
+    this.settingsLock.set(status);
+    this.unlockWindowTimer?.unsubscribe();
+
+    if (status?.demoModeActive && status.unlocked && status.remainingSeconds > 0) {
+      this.startUnlockWindowTimer(status.remainingSeconds);
+    } else {
+      this.unlockSecondsRemaining.set(0);
+    }
+
+    this.syncFormLockState();
+  }
+
+  private syncFormLockState(): void {
+    if (this.isSettingsLocked()) {
+      if (this.emailOtpActive()) {
+        this.cancelEmailChange(false);
+      }
+      if (this.securityMode() === 'forgot') {
+        this.returnToStandardPassword();
+      }
+      if (this.showDeactivateModal()) {
+        this.closeDeactivateModal();
+      }
+
+      this.profileForm.disable({ emitEvent: false });
+      this.emailForm.disable({ emitEvent: false });
+      this.standardPasswordForm.disable({ emitEvent: false });
+      this.forgotPasswordForm.disable({ emitEvent: false });
+      return;
+    }
+
+    this.profileForm.enable({ emitEvent: false });
+    if (!this.emailOtpActive()) {
+      this.emailForm.controls.email.enable({ emitEvent: false });
+    }
+    this.emailForm.controls.otp.enable({ emitEvent: false });
+    this.standardPasswordForm.enable({ emitEvent: false });
+    this.forgotPasswordForm.enable({ emitEvent: false });
+  }
+
+  private startUnlockWindowTimer(initialSeconds: number): void {
+    this.unlockWindowTimer?.unsubscribe();
+    this.unlockSecondsRemaining.set(initialSeconds);
+
+    this.unlockWindowTimer = interval(1000).subscribe(() => {
+      const remaining = this.unlockSecondsRemaining() - 1;
+
+      if (remaining <= 0) {
+        this.unlockWindowTimer?.unsubscribe();
+        this.unlockSecondsRemaining.set(0);
+        this.settingsLock.set({
+          demoModeActive: true,
+          unlocked: false,
+          unlockedUntil: null,
+          remainingSeconds: 0
+        });
+        this.syncFormLockState();
+        this.toast.info('Demo Mode protection re-engaged. Settings are now locked.');
+        return;
+      }
+
+      this.unlockSecondsRemaining.set(remaining);
+    });
+  }
+
+  private startUnlockOtpTimer(): void {
+    this.unlockOtpTimer?.unsubscribe();
+    this.unlockOtpSecondsRemaining.set(120);
+
+    this.unlockOtpTimer = interval(1000).subscribe(() => {
+      const remaining = this.unlockOtpSecondsRemaining() - 1;
+
+      if (remaining <= 0) {
+        this.unlockOtpTimer?.unsubscribe();
+        this.unlockOtpSent.set(false);
+        this.unlockForm.reset();
+        this.toast.warning('OTP expired. Request a new verification code.');
+        return;
+      }
+
+      this.unlockOtpSecondsRemaining.set(remaining);
+    });
   }
 
   private setServerError(control: AbstractControl, message: string): void {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -44,6 +44,8 @@ interface RegimeCardOption {
 export class SimulationControls implements OnInit {
   private readonly simulationService = inject(SimulationService);
   private readonly toast = inject(ToastService);
+
+  readonly demoModeChanged = output<boolean>();
 
   readonly status = signal<SimulationStatusResponse | null>(null);
   readonly isLoading = signal(true);
@@ -157,7 +159,9 @@ export class SimulationControls implements OnInit {
     if (this.status()?.ignoreMarketHours === enabled) return;
     this.patchConfig(
       { ignoreMarketHours: enabled },
-      enabled ? '24/7 demo mode enabled (ignoring exchange hours).' : 'Standard exchange trading hours restored.'
+      enabled
+        ? 'Demo Mode enabled (24/7 continuous trading and settings protection active).'
+        : 'Demo Mode disabled (standard market hours and unlocked settings restored).'
     );
   }
 
@@ -200,6 +204,9 @@ export class SimulationControls implements OnInit {
         this.status.set(res);
         this.isUpdating.set(false);
         this.toast.success(successMessage);
+        if (request.ignoreMarketHours !== undefined) {
+          this.demoModeChanged.emit(res.ignoreMarketHours);
+        }
       },
       error: (err) => {
         this.isUpdating.set(false);

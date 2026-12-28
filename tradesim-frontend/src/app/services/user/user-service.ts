@@ -12,7 +12,9 @@ import {
   ChangeUserStatusRequest,
   ChangeUserStatusResponse,
   ChangeUserRoleRequest,
-  ChangeUserRoleResponse
+  ChangeUserRoleResponse,
+  SettingsLockStatusResponse,
+  UnlockSettingsRequest
 } from '../../models/user';
 
 @Injectable({
@@ -31,6 +33,30 @@ export class UserService {
   getProfile() {
     return this.http.get<UserProfile>(`${this.usersUrl}/profile`, {
       context: skipInterceptors({ loader: true })
+    });
+  }
+
+  getSettingsLockStatus() {
+    return this.http.get<SettingsLockStatusResponse>(`${this.usersUrl}/settings-lock`, {
+      context: skipInterceptors({ loader: true })
+    });
+  }
+
+  sendSettingsUnlockOtp() {
+    return this.http.post<void>(`${this.usersUrl}/settings-lock/otp/send`, {}, {
+      context: skipInterceptors({ loader: true, toast: true })
+    });
+  }
+
+  unlockSettings(request: UnlockSettingsRequest) {
+    return this.http.post<SettingsLockStatusResponse>(`${this.usersUrl}/settings-lock/unlock`, request, {
+      context: skipInterceptors({ loader: true, toast: true })
+    });
+  }
+
+  lockSettings() {
+    return this.http.post<SettingsLockStatusResponse>(`${this.usersUrl}/settings-lock/lock`, {}, {
+      context: skipInterceptors({ loader: true, toast: true })
     });
   }
 

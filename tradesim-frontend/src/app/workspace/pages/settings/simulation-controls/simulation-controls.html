@@ -61,9 +61,9 @@
 
             <div class="toggle-row">
                 <div class="toggle-copy">
-                    <span class="toggle-title">24/7 Demo Mode (Ignore Market Hours)</span>
-                    <span class="toggle-desc">Allow autonomous agents to trade continuously outside live NSE/NASDAQ
-                        market hours.</span>
+                    <span class="toggle-title">Demo Mode</span>
+                    <span class="toggle-desc">Enable 24/7 autonomous trading outside live NSE/NASDAQ market hours and
+                        require email OTP verification to unlock sensitive account settings.</span>
                 </div>
                 <app-toggle [ngModel]="sim.ignoreMarketHours" (ngModelChange)="toggleIgnoreMarketHours($event)"
                     [disabled]="isUpdating()" variant="primary">

@@ -17,6 +17,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserController {
     private final UserService userService;
+    private final DemoSettingsLockService demoSettingsLockService;
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -27,6 +28,30 @@ public class UserController {
     @GetMapping("profile")
     public ResponseEntity<UserProfileResponse> getMyProfile(@AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(userService.fetchUserProfile(principal.getUserId()));
+    }
+
+    @GetMapping("settings-lock")
+    public ResponseEntity<SettingsLockStatusResponse> getSettingsLockStatus(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(demoSettingsLockService.getStatus(principal.getUserId()));
+    }
+
+    @PostMapping("settings-lock/otp/send")
+    public ResponseEntity<Void> sendSettingsUnlockOtp(@AuthenticationPrincipal UserPrincipal principal) {
+        demoSettingsLockService.requestUnlockOtp(principal.getUserId());
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("settings-lock/unlock")
+    public ResponseEntity<SettingsLockStatusResponse> unlockSettings(
+            @Valid @RequestBody UnlockSettingsRequest request,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(demoSettingsLockService.unlockSettings(principal.getUserId(), request.otp()));
+    }
+
+    @PostMapping("settings-lock/lock")
+    public ResponseEntity<SettingsLockStatusResponse> lockSettings(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(demoSettingsLockService.lockSettings(principal.getUserId()));
     }
 
     @PutMapping("profile/edit")
@@ -41,8 +66,8 @@ public class UserController {
     }
 
     @PostMapping("email/change/initiate")
-    public ResponseEntity<Void> initiateEmailChange(@Valid @RequestBody InitiateEmailChangeRequest request) {
-        userService.initiateEmailChange(request);
+    public ResponseEntity<Void> initiateEmailChange(@Valid @RequestBody InitiateEmailChangeRequest request, @AuthenticationPrincipal UserPrincipal principal) {
+        userService.initiateEmailChange(principal.getUserId(), request);
         return ResponseEntity.ok().build();
     }
 

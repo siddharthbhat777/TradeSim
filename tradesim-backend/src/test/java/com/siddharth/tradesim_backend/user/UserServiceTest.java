@@ -6,6 +6,7 @@ import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.enums.ThemePreference;
 import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
+import com.siddharth.tradesim_backend.auth.service.OtpService;
 import com.siddharth.tradesim_backend.company.enums.CompanyRepresentativeAssignmentStatus;
 import com.siddharth.tradesim_backend.company.repository.CompanyRepresentativeAssignmentRepository;
 import com.siddharth.tradesim_backend.notification.NotificationService;
@@ -51,7 +52,13 @@ class UserServiceTest {
     private PasswordEncoder passwordEncoder;
 
     @Mock
+    private OtpService otpService;
+
+    @Mock
     private NotificationService notificationService;
+
+    @Mock
+    private DemoSettingsLockService demoSettingsLockService;
 
     @InjectMocks
     private UserService userService;
@@ -110,7 +117,47 @@ class UserServiceTest {
 
         assertEquals("New Name", response.fullName());
         assertEquals("New Bank", response.linkedBankName());
+        verify(demoSettingsLockService).assertSettingsUnlocked(userId);
         verify(authRepository).save(user);
+    }
+
+    @Test
+    void shouldBlockSensitiveSettingsChangesWhenDemoLockIsActive() {
+        UUID userId = UUID.randomUUID();
+
+        doThrow(UserException.forbidden("Settings are locked in Demo Mode. Verify via email OTP to unlock editing."))
+                .when(demoSettingsLockService).assertSettingsUnlocked(userId);
+
+        assertThrows(UserException.class, () -> userService.editProfile(userId, new EditProfileRequest("New Name", "New Bank")));
+        assertThrows(UserException.class, () -> userService.changePassword(userId, new ChangePasswordRequest("oldpass", "NewPass@123")));
+        assertThrows(UserException.class, () -> userService.initiateEmailChange(userId, new InitiateEmailChangeRequest("new@test.com")));
+        assertThrows(UserException.class, () -> userService.verifyEmailChange(userId, new VerifyEmailChangeRequest("new@test.com", "123456")));
+
+        verifyNoInteractions(authRepository, otpService);
+    }
+
+    @Test
+    void shouldAllowThemeUpdateWithoutCheckingSettingsLock() {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder()
+                .id(userId)
+                .fullName("Siddharth Bhat")
+                .username("sid")
+                .email("sid@test.com")
+                .linkedBankName("HDFC Bank")
+                .role(Role.USER)
+                .accountStatus(AccountStatus.ACTIVE)
+                .themePreference(ThemePreference.SYSTEM)
+                .countryCode("IN")
+                .build();
+
+        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        UserProfileResponse response = userService.updateTheme(userId, ThemePreference.DARK);
+
+        assertEquals(ThemePreference.DARK, response.themePreference());
+        verifyNoInteractions(demoSettingsLockService);
     }
 
     @Test
@@ -130,6 +177,7 @@ class UserServiceTest {
         BankBalanceResponse response = userService.fetchBankBalance(userId, request);
 
         assertEquals(BigDecimal.valueOf(50000), response.bankBalance());
+        verifyNoInteractions(demoSettingsLockService);
     }
 
     @Test
@@ -166,6 +214,7 @@ class UserServiceTest {
         userService.changePassword(userId, request);
 
         assertEquals("newEncoded", user.getPassword());
+        verify(demoSettingsLockService).assertSettingsUnlocked(userId);
         verify(authRepository).save(user);
     }
 

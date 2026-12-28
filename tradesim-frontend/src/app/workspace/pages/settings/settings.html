@@ -7,6 +7,53 @@
     @if (isLoading()) {
     <app-card [isLoading]="true"></app-card>
     } @else {
+    @if (isDemoModeActive()) {
+    <app-card class="demo-lock-card">
+        <div class="demo-lock-banner" [class.demo-lock-banner--unlocked]="!isSettingsLocked()">
+            <div class="demo-lock-banner__copy">
+                <div class="demo-lock-banner__icon" aria-hidden="true">
+                    @if (isSettingsLocked()) {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    } @else {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+                    </svg>
+                    }
+                </div>
+
+                <div>
+                    @if (isSettingsLocked()) {
+                    <h2>Demo Mode Protection Active</h2>
+                    <p>Profile, email, password, and deactivation controls are view-only in Demo Mode to protect shared
+                        accounts. Verify via email OTP to unlock editing.</p>
+                    } @else {
+                    <h2>Settings Unlocked for Editing</h2>
+                    <p>Sensitive account settings are editable for <strong>{{ formatDuration(unlockSecondsRemaining())
+                            }}</strong> before Demo Mode protection re-engages automatically.</p>
+                    }
+                </div>
+            </div>
+
+            @if (isSettingsLocked()) {
+            <app-button type="button" variant="primary" (buttonClick)="openUnlockModal()">
+                Enable Editing
+            </app-button>
+            } @else {
+            <app-button type="button" variant="outline" [isLoading]="isLockingSettings()"
+                (buttonClick)="lockSettingsNow()">
+                Lock Settings
+            </app-button>
+            }
+        </div>
+    </app-card>
+    }
+
     <app-card>
         <h2 class="section-title">Profile Information</h2>
 
@@ -24,7 +71,7 @@
             </div>
 
             <div class="profile-actions">
-                <app-button type="submit" [disabled]="profileForm.pristine || profileForm.invalid"
+                <app-button type="submit" [disabled]="isSettingsLocked() || profileForm.pristine || profileForm.invalid"
                     [isLoading]="isSavingProfile()">
                     Save Changes
                 </app-button>
@@ -60,7 +107,7 @@
                 </app-input>
 
                 <div class="inline-actions">
-                    <app-button type="submit" [isLoading]="isVerifyingEmail()">
+                    <app-button type="submit" [disabled]="isSettingsLocked()" [isLoading]="isVerifyingEmail()">
                         Confirm Email
                     </app-button>
 
@@ -92,7 +139,7 @@
     </app-card>
 
     @if (isAdmin()) {
-    <app-simulation-controls></app-simulation-controls>
+    <app-simulation-controls (demoModeChanged)="refreshSettingsLockStatus()"></app-simulation-controls>
     }
 
     @if (!isAdmin()) {
@@ -127,7 +174,8 @@
             <h2 class="section-title">Account Security</h2>
 
             @if (securityMode() === 'forgot') {
-            <app-button type="button" variant="outline" size="small" (buttonClick)="returnToStandardPassword()">
+            <app-button type="button" variant="outline" size="small" [disabled]="isSettingsLocked()"
+                (buttonClick)="returnToStandardPassword()">
                 Update Password Manually
             </app-button>
             }
@@ -155,11 +203,12 @@
             </app-input>
 
             <div class="security-actions">
-                <app-button type="submit" [isLoading]="isChangingPassword()">
+                <app-button type="submit" [disabled]="isSettingsLocked()" [isLoading]="isChangingPassword()">
                     Update Password
                 </app-button>
 
-                <app-button type="button" variant="outline" (buttonClick)="openForgotPassword()">
+                <app-button type="button" variant="outline" [disabled]="isSettingsLocked()"
+                    (buttonClick)="openForgotPassword()">
                     Forgot Password?
                 </app-button>
             </div>
@@ -169,7 +218,8 @@
             <p>We will send a reset code to <strong>{{ profile()?.email }}</strong>.</p>
 
             @if (!forgotOtpActive()) {
-            <app-button type="button" [isLoading]="isSendingForgotOtp()" (buttonClick)="sendForgotPasswordOtp()">
+            <app-button type="button" [disabled]="isSettingsLocked()" [isLoading]="isSendingForgotOtp()"
+                (buttonClick)="sendForgotPasswordOtp()">
                 Send OTP
             </app-button>
             } @else {
@@ -198,7 +248,7 @@
                         [appInputInvalid]="forgotPasswordForm.hasError('passwordMismatch') && forgotPasswordForm.controls.confirmPassword.touched" />
                 </app-input>
 
-                <app-button type="submit" [isLoading]="isResettingPassword()">
+                <app-button type="submit" [disabled]="isSettingsLocked()" [isLoading]="isResettingPassword()">
                     Set New Password
                 </app-button>
             </form>
@@ -225,13 +275,81 @@
                 </div>
             </div>
 
-            <app-button type="button" variant="danger" (buttonClick)="requestDeactivation()">
+            <app-button type="button" variant="danger" [disabled]="isSettingsLocked()"
+                (buttonClick)="requestDeactivation()">
                 Deactivate Account
             </app-button>
         </div>
     </app-card>
     }
 </div>
+
+@if (showUnlockModal()) {
+<app-modal ariaLabel="Unlock account settings" (closed)="closeUnlockModal()">
+    <div class="modal-form">
+        <h2>Enable Settings Editing</h2>
+        <p>Demo Mode protection requires a one-time verification code sent to <strong>{{ profile()?.email }}</strong>
+            before editing sensitive settings.</p>
+
+        @if (!unlockOtpSent()) {
+        <div class="modal-actions">
+            <app-button type="button" variant="outline" (buttonClick)="closeUnlockModal()">
+                Cancel
+            </app-button>
+
+            <app-button type="button" [isLoading]="isSendingUnlockOtp()" (buttonClick)="sendUnlockOtp()">
+                Send Verification OTP
+            </app-button>
+        </div>
+        } @else {
+        <form [formGroup]="unlockForm" (ngSubmit)="confirmUnlockSettings()" class="modal-form">
+            <div class="otp-panel__header">
+                <span>Enter the 6-digit OTP sent to your email.</span>
+                <span class="timer-badge">{{ unlockOtpSecondsRemaining() }}s</span>
+            </div>
+
+            <app-input label="Verification OTP" [errorMessages]="otpErrorMessages">
+                <input appInput type="text" inputmode="numeric" maxlength="6" formControlName="otp"
+                    autocomplete="one-time-code" placeholder="Enter 6-digit OTP"
+                    (input)="clearServerError(unlockForm.controls.otp)" />
+            </app-input>
+
+            <div class="modal-actions">
+                <app-button type="button" variant="outline" (buttonClick)="closeUnlockModal()">
+                    Cancel
+                </app-button>
+
+                <app-button type="submit" [isLoading]="isVerifyingUnlockOtp()">
+                    Unlock Settings
+                </app-button>
+            </div>
+        </form>
+        }
+    </div>
+</app-modal>
+}@else {
+<form [formGroup]="unlockForm" (ngSubmit)="confirmUnlockSettings()" class="modal-subform">
+    <div class="otp-panel__header otp-panel__header--compact">
+        <span>Enter the 6-digit OTP sent to your email.</span>
+        <span class="timer-badge">{{ unlockOtpSecondsRemaining() }}s</span>
+    </div>
+
+    <app-input label="Verification OTP" [errorMessages]="otpErrorMessages">
+        <input appInput type="text" inputmode="numeric" maxlength="6" formControlName="otp" autocomplete="one-time-code"
+            placeholder="Enter 6-digit OTP" (input)="clearServerError(unlockForm.controls.otp)" />
+    </app-input>
+
+    <div class="modal-actions">
+        <app-button type="button" variant="outline" (buttonClick)="closeUnlockModal()">
+            Cancel
+        </app-button>
+
+        <app-button type="submit" [isLoading]="isVerifyingUnlockOtp()">
+            Unlock Settings
+        </app-button>
+    </div>
+</form>
+}
 
 @if (showBalanceModal()) {
 <app-modal ariaLabel="Reveal account balance" (closed)="closeBalanceModal()">

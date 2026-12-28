@@ -28,6 +28,10 @@ public class AuthException extends BusinessException {
         return new AuthException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN", message);
     }
 
+    public static AuthException tooManyRequests(String message) {
+        return new AuthException(HttpStatus.TOO_MANY_REQUESTS, "AUTH_TOO_MANY_REQUESTS", message);
+    }
+
     public static AuthException accountSuspended(String message) {
         return new AuthException(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_SUSPENDED", message);
     }

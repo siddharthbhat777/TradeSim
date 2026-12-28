@@ -84,3 +84,14 @@ export interface ChangeUserRoleResponse {
     role: string;
     accountStatus: string;
 }
+
+export interface SettingsLockStatusResponse {
+    demoModeActive: boolean;
+    unlocked: boolean;
+    unlockedUntil: string | null;
+    remainingSeconds: number;
+}
+
+export interface UnlockSettingsRequest {
+    otp: string;
+}

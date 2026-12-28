@@ -37,6 +37,7 @@ public class UserService {
     private final OtpService otpService;
     private final NotificationService notificationService;
     private final VisibilityFilterService visibilityFilterService;
+    private final DemoSettingsLockService demoSettingsLockService;
 
     @Transactional(readOnly = true)
     public List<UserListResponse> fetchAllUsers() {
@@ -65,6 +66,10 @@ public class UserService {
 
     @Transactional
     public UserProfileResponse editProfile(UUID userId, EditProfileRequest request) {
+        if (demoSettingsLockService != null) {
+            demoSettingsLockService.assertSettingsUnlocked(userId);
+        }
+
         User user = authRepository.findById(userId).orElseThrow(() -> UserException.notFound("User not found"));
 
         user.setFullName(request.fullName());
@@ -77,6 +82,10 @@ public class UserService {
 
     @Transactional
     public void changePassword(UUID userId, ChangePasswordRequest request) {
+        if (demoSettingsLockService != null) {
+            demoSettingsLockService.assertSettingsUnlocked(userId);
+        }
+
         User user = authRepository.findById(userId).orElseThrow(() -> UserException.notFound("User not found"));
 
         if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
@@ -92,6 +101,15 @@ public class UserService {
     }
 
     @Transactional
+    public void initiateEmailChange(UUID userId, InitiateEmailChangeRequest request) {
+        if (demoSettingsLockService != null) {
+            demoSettingsLockService.assertSettingsUnlocked(userId);
+        }
+
+        initiateEmailChange(request);
+    }
+
+    @Transactional
     public void initiateEmailChange(InitiateEmailChangeRequest request) {
         if (authRepository.existsByEmail(request.newEmail())) {
             throw UserException.conflict("Email is already registered");
@@ -102,6 +120,10 @@ public class UserService {
 
     @Transactional
     public UserProfileResponse verifyEmailChange(UUID userId, VerifyEmailChangeRequest request) {
+        if (demoSettingsLockService != null) {
+            demoSettingsLockService.assertSettingsUnlocked(userId);
+        }
+
         if (authRepository.existsByEmail(request.newEmail())) {
             throw UserException.conflict("Email is already registered");
         }

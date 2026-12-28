@@ -1,6 +1,7 @@
 package com.siddharth.tradesim_backend.auth;
 
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
+import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
 import com.siddharth.tradesim_backend.auth.enums.Role;
 import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.auth.model.dto.*;
@@ -17,6 +18,8 @@ import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
+import com.siddharth.tradesim_backend.user.DemoSettingsLockService;
+import com.siddharth.tradesim_backend.user.UserException;
 import com.siddharth.tradesim_backend.wallet.WalletService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,6 +72,9 @@ class AuthServiceTest {
     @Mock
     private OtpService otpService;
 
+    @Mock
+    private DemoSettingsLockService demoSettingsLockService;
+
     private AuthService authService;
 
     @BeforeEach
@@ -84,8 +90,26 @@ class AuthServiceTest {
                 orderRepository,
                 orderLifecycleService,
                 refreshTokenRepository,
-                otpService
+                otpService,
+                demoSettingsLockService
         );
+    }
+
+    @Test
+    void shouldRejectDisallowedOtpPurposesOnPublicEndpoint() {
+        AuthException unlockEx = assertThrows(
+                AuthException.class,
+                () -> authService.requestOtp(new SendOtpRequest("sid@test.com", OtpPurpose.UNLOCK_SETTINGS))
+        );
+        assertEquals("AUTH_INVALID_REQUEST", unlockEx.getErrorCode());
+
+        AuthException emailEx = assertThrows(
+                AuthException.class,
+                () -> authService.requestOtp(new SendOtpRequest("sid@test.com", OtpPurpose.CHANGE_EMAIL))
+        );
+        assertEquals("AUTH_INVALID_REQUEST", emailEx.getErrorCode());
+
+        verifyNoInteractions(otpService);
     }
 
     @Test
@@ -350,9 +374,24 @@ class AuthServiceTest {
         authService.deactivateAccount(userId, request);
 
         assertEquals(AccountStatus.DEACTIVATED, user.getAccountStatus());
+        verify(demoSettingsLockService).assertSettingsUnlocked(userId);
         verify(orderLifecycleService).cancelOrder(openOrder);
         verify(authRepository).save(user);
         verify(refreshTokenRepository).revokeActiveTokensForUser(eq(userId), any());
+        verify(demoSettingsLockService).lockSettings(userId);
+    }
+
+    @Test
+    void shouldBlockDeactivationWhenSettingsAreLocked() {
+        UUID userId = UUID.randomUUID();
+        DeactivateRequest request = new DeactivateRequest("password123");
+
+        doThrow(UserException.forbidden("Settings are locked in Demo Mode. Verify via email OTP to unlock editing."))
+                .when(demoSettingsLockService).assertSettingsUnlocked(userId);
+
+        assertThrows(UserException.class, () -> authService.deactivateAccount(userId, request));
+
+        verifyNoInteractions(authRepository, orderRepository, orderLifecycleService, refreshTokenRepository);
     }
 
     @Test

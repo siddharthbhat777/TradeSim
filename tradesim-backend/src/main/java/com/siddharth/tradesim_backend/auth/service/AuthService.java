@@ -16,6 +16,7 @@ import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
+import com.siddharth.tradesim_backend.user.DemoSettingsLockService;
 import com.siddharth.tradesim_backend.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,9 +47,14 @@ public class AuthService {
     private final OrderLifecycleService orderLifecycleService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final OtpService otpService;
+    private final DemoSettingsLockService demoSettingsLockService;
 
     @Transactional
     public void requestOtp(SendOtpRequest request) {
+        if (request.purpose() != OtpPurpose.REGISTRATION && request.purpose() != OtpPurpose.FORGOT_PASSWORD) {
+            throw AuthException.badRequest("Invalid OTP purpose for this endpoint");
+        }
+
         if (request.purpose() == OtpPurpose.REGISTRATION && authRepository.existsByEmail(request.email())) {
             throw AuthException.conflict("Email is already registered");
         }
@@ -102,6 +108,10 @@ public class AuthService {
 
     @Transactional
     public void deactivateAccount(UUID userId, DeactivateRequest request) {
+        if (demoSettingsLockService != null) {
+            demoSettingsLockService.assertSettingsUnlocked(userId);
+        }
+
         User user = authRepository.findById(userId)
                 .orElseThrow(() -> AuthException.unauthorized("User not found"));
 
@@ -122,6 +132,10 @@ public class AuthService {
         authRepository.save(user);
 
         refreshTokenRepository.revokeActiveTokensForUser(userId, Instant.now());
+
+        if (demoSettingsLockService != null) {
+            demoSettingsLockService.lockSettings(userId);
+        }
     }
 
     @Transactional

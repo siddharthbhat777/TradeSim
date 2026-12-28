@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { UserService } from './user-service';
 import { environment } from '../../../environment/environment';
-import { UserProfile, BankBalanceResponse } from '../../models/user';
+import { UserProfile, BankBalanceResponse, SettingsLockStatusResponse } from '../../models/user';
 
 describe('UserService', () => {
   let service: UserService;
@@ -20,6 +20,13 @@ describe('UserService', () => {
     themePreference: 'SYSTEM',
     countryCode: 'IN',
     lastLogin: null
+  };
+
+  const mockLockStatus: SettingsLockStatusResponse = {
+    demoModeActive: true,
+    unlocked: false,
+    unlockedUntil: null,
+    remainingSeconds: 0
   };
 
   beforeEach(() => {
@@ -58,6 +65,55 @@ describe('UserService', () => {
     const req = httpMock.expectOne(`${environment.apiBaseURL}/users/profile`);
     expect(req.request.method).toBe('GET');
     req.flush(mockProfile);
+  });
+
+  it('should fetch settings lock status', () => {
+    service.getSettingsLockStatus().subscribe((res) => {
+      expect(res).toEqual(mockLockStatus);
+    });
+
+    const req = httpMock.expectOne(`${environment.apiBaseURL}/users/settings-lock`);
+    expect(req.request.method).toBe('GET');
+    req.flush(mockLockStatus);
+  });
+
+  it('should send settings unlock OTP', () => {
+    service.sendSettingsUnlockOtp().subscribe();
+
+    const req = httpMock.expectOne(`${environment.apiBaseURL}/users/settings-lock/otp/send`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush(null);
+  });
+
+  it('should unlock settings with OTP', () => {
+    const unlockedStatus: SettingsLockStatusResponse = {
+      demoModeActive: true,
+      unlocked: true,
+      unlockedUntil: '2026-12-28T16:10:00Z',
+      remainingSeconds: 600
+    };
+
+    service.unlockSettings({ otp: '123456' }).subscribe((res) => {
+      expect(res.unlocked).toBe(true);
+      expect(res.remainingSeconds).toBe(600);
+    });
+
+    const req = httpMock.expectOne(`${environment.apiBaseURL}/users/settings-lock/unlock`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ otp: '123456' });
+    req.flush(unlockedStatus);
+  });
+
+  it('should lock settings', () => {
+    service.lockSettings().subscribe((res) => {
+      expect(res.unlocked).toBe(false);
+    });
+
+    const req = httpMock.expectOne(`${environment.apiBaseURL}/users/settings-lock/lock`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush(mockLockStatus);
   });
 
   it('should update profile', () => {

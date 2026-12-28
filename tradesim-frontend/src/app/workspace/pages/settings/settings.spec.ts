@@ -10,6 +10,7 @@ import { ToastService } from '../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../shared/components/dialog/dialog.service';
 import { ThemeService } from '../../../services/theme-service';
 import { SimulationService } from '../../../services/simulation/simulation-service';
+import { SettingsLockStatusResponse } from '../../../models/user';
 
 describe('Settings', () => {
   let component: Settings;
@@ -23,6 +24,27 @@ describe('Settings', () => {
 
   const mockAccount = {
     id: '1', userId: '1', baseCurrency: 'INR', marginLoan: 0, leverage: 5, maintenanceMarginPercent: 25
+  };
+
+  const unlockedDemoOffStatus: SettingsLockStatusResponse = {
+    demoModeActive: false,
+    unlocked: true,
+    unlockedUntil: null,
+    remainingSeconds: 0
+  };
+
+  const lockedDemoOnStatus: SettingsLockStatusResponse = {
+    demoModeActive: true,
+    unlocked: false,
+    unlockedUntil: null,
+    remainingSeconds: 0
+  };
+
+  const unlockedDemoOnStatus: SettingsLockStatusResponse = {
+    demoModeActive: true,
+    unlocked: true,
+    unlockedUntil: '2026-12-28T16:10:00Z',
+    remainingSeconds: 600
   };
 
   const mockSimStatus = {
@@ -44,6 +66,10 @@ describe('Settings', () => {
 
   const mockUserService = {
     getProfile: vi.fn().mockReturnValue(of(mockProfile)),
+    getSettingsLockStatus: vi.fn().mockReturnValue(of(unlockedDemoOffStatus)),
+    sendSettingsUnlockOtp: vi.fn().mockReturnValue(of(void 0)),
+    unlockSettings: vi.fn().mockReturnValue(of(unlockedDemoOnStatus)),
+    lockSettings: vi.fn().mockReturnValue(of(lockedDemoOnStatus)),
     updateProfile: vi.fn().mockReturnValue(of(mockProfile)),
     revealBankBalance: vi.fn().mockReturnValue(of({ bankBalance: 75000 })),
     updateTheme: vi.fn().mockReturnValue(of(mockProfile)),
@@ -108,6 +134,7 @@ describe('Settings', () => {
     vi.clearAllMocks();
     currentUserSignal.set({ role: 'USER', username: 'john' });
     mockUserService.getProfile.mockReturnValue(of(mockProfile));
+    mockUserService.getSettingsLockStatus.mockReturnValue(of(unlockedDemoOffStatus));
 
     await TestBed.configureTestingModule({
       imports: [Settings],
@@ -126,6 +153,10 @@ describe('Settings', () => {
     component = fixture.componentInstance;
   });
 
+  afterEach(() => {
+    fixture?.destroy();
+  });
+
   it('should create the Settings component', () => {
     fixture.detectChanges();
     expect(component).toBeTruthy();
@@ -142,6 +173,7 @@ describe('Settings', () => {
     fixture.detectChanges();
 
     expect(mockUserService.getProfile).toHaveBeenCalled();
+    expect(mockUserService.getSettingsLockStatus).toHaveBeenCalled();
     expect(mockTradingAccountService.getTradingAccount).toHaveBeenCalled();
     expect(mockSimulationService.getStatus).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('app-simulation-controls')).toBeNull();
@@ -196,5 +228,57 @@ describe('Settings', () => {
 
     component.returnToStandardPassword();
     expect(component.securityMode()).toBe('standard');
+  });
+
+  it('should lock sensitive forms in Demo Mode while keeping theme and bank balance interactive', () => {
+    mockUserService.getSettingsLockStatus.mockReturnValueOnce(of(lockedDemoOnStatus));
+    fixture.detectChanges();
+
+    expect(component.isDemoModeActive()).toBe(true);
+    expect(component.isSettingsLocked()).toBe(true);
+    expect(component.profileForm.disabled).toBe(true);
+    expect(component.emailForm.disabled).toBe(true);
+    expect(component.standardPasswordForm.disabled).toBe(true);
+
+    component.saveProfile();
+    component.requestDeactivation();
+    expect(mockUserService.updateProfile).not.toHaveBeenCalled();
+    expect(mockDialogService.open).not.toHaveBeenCalled();
+
+    component.balanceForm.patchValue({ password: 'Password123!' });
+    component.revealBalance();
+    expect(mockUserService.revealBankBalance).toHaveBeenCalledWith({ password: 'Password123!' });
+
+    mockUserService.updateTheme.mockReturnValueOnce(of({ ...mockProfile, themePreference: 'DARK' }));
+    component.markThemeInteraction();
+    component.updateTheme('DARK');
+    expect(mockUserService.updateTheme).toHaveBeenCalledWith('DARK');
+  });
+
+  it('should unlock settings after OTP verification and allow manual relock', () => {
+    mockUserService.getSettingsLockStatus.mockReturnValueOnce(of(lockedDemoOnStatus));
+    fixture.detectChanges();
+
+    component.openUnlockModal();
+    expect(component.showUnlockModal()).toBe(true);
+
+    component.sendUnlockOtp();
+    expect(mockUserService.sendSettingsUnlockOtp).toHaveBeenCalledTimes(1);
+    expect(component.unlockOtpSent()).toBe(true);
+
+    component.unlockForm.patchValue({ otp: '123456' });
+    component.confirmUnlockSettings();
+
+    expect(mockUserService.unlockSettings).toHaveBeenCalledWith({ otp: '123456' });
+    expect(component.showUnlockModal()).toBe(false);
+    expect(component.isSettingsLocked()).toBe(false);
+    expect(component.profileForm.enabled).toBe(true);
+    expect(component.unlockSecondsRemaining()).toBe(600);
+
+    component.lockSettingsNow();
+
+    expect(mockUserService.lockSettings).toHaveBeenCalledTimes(1);
+    expect(component.isSettingsLocked()).toBe(true);
+    expect(component.profileForm.disabled).toBe(true);
   });
 });
