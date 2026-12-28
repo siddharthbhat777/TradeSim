@@ -10,6 +10,7 @@ import { Table, TableColumn, TableCellDirective } from '../../../../shared/compo
 import { Badge } from '../../../../shared/components/badge/badge';
 import { Button } from '../../../../shared/components/button/button';
 import { Modal } from '../../../../shared/components/modal/modal';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
 import { CompanyService } from '../../../../services/company/company-service';
@@ -38,6 +39,7 @@ export interface UserDropdownOption extends DropdownOption<string> {
     Badge,
     Button,
     Modal,
+    Skeleton,
     Dropdown
   ],
   templateUrl: './team.html',

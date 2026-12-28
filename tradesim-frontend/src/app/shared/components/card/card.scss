@@ -16,6 +16,7 @@
   }
 
   &--loading {
+    min-height: 120px;
     cursor: wait;
     user-select: none;
   }
@@ -26,8 +27,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
-    backdrop-filter: blur(2px);
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
     border-radius: inherit;
     z-index: 10;
     cursor: wait;

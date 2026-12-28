@@ -9,6 +9,7 @@ import { Tooltip } from '../shared/components/tooltip/tooltip';
 import { Drawer } from '../shared/components/drawer/drawer';
 import { SegmentedControl, SegmentOption } from '../shared/components/segmented-control/segmented-control';
 import { Dropdown, DropdownOption } from '../shared/components/dropdown/dropdown';
+import { Skeleton } from '../shared/components/loaders/skeleton/skeleton';
 import { AuthService } from '../services/auth/auth-service';
 import { DialogService } from '../shared/components/dialog/dialog.service';
 import { CompanyService } from '../services/company/company-service';
@@ -56,6 +57,7 @@ const ADMIN_MENU: NavItem[] = [
     Drawer,
     SegmentedControl,
     Dropdown,
+    Skeleton,
     TimeAgoPipe,
     NgTemplateOutlet
   ],
@@ -74,6 +76,7 @@ export class Workspace implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly navSkeletonItems = [0, 1, 2, 3];
   readonly isCollapsed = signal(false);
   readonly isMobileMenuOpen = signal(false);
   readonly isNotificationMenuOpen = signal(false);
@@ -87,12 +90,13 @@ export class Workspace implements OnInit, OnDestroy {
   readonly notifications = this.notificationService.notifications;
   readonly unreadCount = this.notificationService.unreadCount;
 
+  readonly isCompanyRepresentative = computed(() => this.authService.currentUser()?.role === Role.companyRepresentative);
+  readonly isLoadingCompanies = computed(() => this.isCompanyRepresentative() && !this.companiesLoaded());
+
   readonly contextOptions = computed<SegmentOption<string>[]>(() => [
     { label: 'Personal', value: 'personal' },
-    { label: 'Company', value: 'company', disabled: this.companies().length === 0 }
+    { label: 'Company', value: 'company', disabled: this.companiesLoaded() && this.companies().length === 0 }
   ]);
-
-  readonly isCompanyRepresentative = computed(() => this.authService.currentUser()?.role === Role.companyRepresentative);
 
   readonly companyOptions = computed<DropdownOption<string>[]>(() => {
     const profile = this.userProfile();
@@ -135,13 +139,16 @@ export class Workspace implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     if (this.authService.isLoggedIn()) {
+      this.syncStateWithUrl();
       this.marketDataService.connect();
+
+      if (this.isCompanyRepresentative()) {
+        this.refreshAssignedCompanies();
+      }
 
       this.userService.getProfile().subscribe(profile => {
         this.userProfile.set(profile);
-        if (this.isCompanyRepresentative()) {
-          this.refreshAssignedCompanies();
-        } else {
+        if (!this.isCompanyRepresentative()) {
           this.syncStateWithUrl();
         }
 
@@ -194,34 +201,39 @@ export class Workspace implements OnInit, OnDestroy {
   }
 
   private refreshAssignedCompanies(): void {
-    this.companyService.getAssignedCompanies().subscribe(companies => {
-      this.companies.set(companies);
-      this.companiesLoaded.set(true);
+    this.companyService.getAssignedCompanies().subscribe({
+      next: (companies) => {
+        this.companies.set(companies);
+        this.companiesLoaded.set(true);
 
-      const isInCompanyRoute = this.router.url.includes('/representative');
-      const currentId = this.selectedCompanyId() || this.extractCompanyIdFromUrl();
+        const isInCompanyRoute = this.router.url.includes('/representative');
+        const currentId = this.selectedCompanyId() || this.extractCompanyIdFromUrl();
 
-      if (companies.length === 0) {
-        this.selectedCompanyId.set(null);
-        localStorage.removeItem('tradesim_last_company_id');
-        this.currentContext.set('personal');
-        if (isInCompanyRoute) {
-          this.router.navigate(['/app/portfolio'], { replaceUrl: true });
+        if (companies.length === 0) {
+          this.selectedCompanyId.set(null);
+          localStorage.removeItem('tradesim_last_company_id');
+          this.currentContext.set('personal');
+          if (isInCompanyRoute) {
+            this.router.navigate(['/app/portfolio'], { replaceUrl: true });
+          }
+          return;
         }
-        return;
-      }
 
-      if (currentId && !companies.some(company => company.id === currentId)) {
-        const fallbackId = companies[0].id;
-        this.selectedCompanyId.set(fallbackId);
-        localStorage.setItem('tradesim_last_company_id', fallbackId);
-        if (isInCompanyRoute) {
-          this.router.navigate(['/app/representative', fallbackId, 'overview'], { replaceUrl: true });
+        if (currentId && !companies.some(company => company.id === currentId)) {
+          const fallbackId = companies[0].id;
+          this.selectedCompanyId.set(fallbackId);
+          localStorage.setItem('tradesim_last_company_id', fallbackId);
+          if (isInCompanyRoute) {
+            this.router.navigate(['/app/representative', fallbackId, 'overview'], { replaceUrl: true });
+          }
+          return;
         }
-        return;
-      }
 
-      this.syncStateWithUrl();
+        this.syncStateWithUrl();
+      },
+      error: () => {
+        this.companiesLoaded.set(true);
+      }
     });
   }
 

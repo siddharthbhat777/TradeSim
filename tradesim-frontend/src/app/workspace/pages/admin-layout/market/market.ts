@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Card } from '../../../../shared/components/card/card';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ExchangeService } from '../../../../services/exchange/exchange-service';
 import { StockService } from '../../../../services/stock/stock-service';
 import { MarketIndexService } from '../../../../services/market-index/market-index-service';
@@ -28,6 +29,7 @@ const VALID_MARKET_TABS: MarketTab[] = ['Stocks', 'Indices', 'Forex'];
     FormsModule,
     Card,
     SegmentedControl,
+    Skeleton,
     ExchangeSlate,
     StockControls,
     MarketIndices,
@@ -46,6 +48,8 @@ export class Market implements OnInit {
   private readonly router = inject(Router, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly slateMetricSkeletons = [0, 1, 2, 3, 4];
+  readonly tableRowSkeletons = [0, 1, 2, 3, 4];
   readonly isLoading = signal(true);
   readonly exchanges = signal<Exchange[]>([]);
   readonly selectedExchangeId = signal<string | null>(null);

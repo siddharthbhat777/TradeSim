@@ -3,16 +3,22 @@
         <h1>Portfolio</h1>
     </div>
 
-    <app-summary [portfolio]="portfolio()" [risk]="riskData()" [baseCurrency]="baseCurrency()"></app-summary>
+    <app-summary [portfolio]="portfolio()" [risk]="riskData()" [baseCurrency]="baseCurrency()"
+        [isLoading]="isPortfolioLoading()" [isRiskLoading]="isRiskLoading()">
+    </app-summary>
 
     <div class="portfolio-middle">
         <div class="portfolio-middle__history">
-            <app-history-chart [data]="historyData()" [baseCurrency]="baseCurrency()"></app-history-chart>
+            <app-history-chart [data]="historyData()" [baseCurrency]="baseCurrency()" [isLoading]="isHistoryLoading()">
+            </app-history-chart>
         </div>
         <div class="portfolio-middle__allocation">
-            <app-allocation [data]="exposureData()" [baseCurrency]="baseCurrency()"></app-allocation>
+            <app-allocation [data]="exposureData()" [baseCurrency]="baseCurrency()" [isLoading]="isPortfolioLoading()">
+            </app-allocation>
         </div>
     </div>
 
-    <app-holdings-table [holdings]="portfolio()?.holdings || []" [baseCurrency]="baseCurrency()"></app-holdings-table>
+    <app-holdings-table [holdings]="portfolio()?.holdings || []" [baseCurrency]="baseCurrency()"
+        [isLoading]="isPortfolioLoading()">
+    </app-holdings-table>
 </div>

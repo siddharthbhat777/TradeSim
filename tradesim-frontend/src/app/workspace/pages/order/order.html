@@ -34,8 +34,8 @@
     </div>
 
     <app-card>
-        <app-table variant="flush" [columns]="columns" [data]="processedOrders()" [(currentPage)]="currentPage"
-            [(pageSize)]="pageSize">
+        <app-table variant="flush" [columns]="columns" [data]="processedOrders()" [isLoading]="isLoading()"
+            [(currentPage)]="currentPage" [(pageSize)]="pageSize">
 
             <ng-template tableCell="symbol" let-row="row">
                 <span class="fw-semibold" style="color: var(--primary);">{{ row.symbol }}</span>

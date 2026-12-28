@@ -1,7 +1,44 @@
 <div class="table-container" [class.table-container--flush]="variant() === 'flush'">
     @if (isLoading() && data().length === 0) {
-    <div class="table-loader-overlay">
-        <app-inline-loader size="large" variant="primary"></app-inline-loader>
+    <div class="table-wrapper">
+        <table class="app-table">
+            <thead>
+                <tr>
+                    @if (expandedRowTemplate()) {
+                    <th class="app-table__th app-table__th--expand">
+                        <span class="visually-hidden">Expand</span>
+                    </th>
+                    }
+                    @for (col of columns(); track col.key) {
+                    <th class="app-table__th" [style.width]="col.width" [style.text-align]="col.align || 'left'">
+                        {{ col.header }}
+                    </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @for (rowIdx of skeletonRowItems(); track rowIdx) {
+                <tr class="app-table__row app-table__row--skeleton">
+                    @if (expandedRowTemplate()) {
+                    <td class="app-table__td app-table__td--expand">
+                        <div class="table-skeleton-cell table-skeleton-cell--center">
+                            <app-skeleton shape="rect" width="16px" height="16px" rounded="4px"></app-skeleton>
+                        </div>
+                    </td>
+                    }
+                    @for (col of columns(); track col.key; let colIdx = $index) {
+                    <td class="app-table__td">
+                        <div class="table-skeleton-cell" [class.table-skeleton-cell--right]="col.align === 'right'"
+                            [class.table-skeleton-cell--center]="col.align === 'center'">
+                            <app-skeleton shape="text" [width]="getSkeletonWidth(rowIdx, colIdx)" height="14px">
+                            </app-skeleton>
+                        </div>
+                    </td>
+                    }
+                </tr>
+                }
+            </tbody>
+        </table>
     </div>
     } @else if (data().length === 0) {
     <app-empty-state [text]="emptyText()"></app-empty-state>

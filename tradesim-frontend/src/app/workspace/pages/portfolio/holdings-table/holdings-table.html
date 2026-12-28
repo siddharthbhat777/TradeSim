@@ -13,8 +13,8 @@
         </div>
     </div>
 
-    <app-table variant="flush" [columns]="columns" [data]="filteredHoldings()" [(currentPage)]="currentPage"
-        [(pageSize)]="pageSize">
+    <app-table variant="flush" [columns]="columns" [data]="filteredHoldings()" [isLoading]="isLoading()"
+        [(currentPage)]="currentPage" [(pageSize)]="pageSize">
 
         <ng-template tableCell="symbol" let-val>
             <strong>{{ val }}</strong>

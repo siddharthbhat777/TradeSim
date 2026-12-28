@@ -11,8 +11,37 @@
     </div>
 
     @if (isLoading()) {
-    <app-card [isLoading]="true">
-        <div style="height: 300px;"></div>
+    <app-card class="top-section">
+        <div class="company-header">
+            <div class="company-info" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <app-skeleton shape="rect" width="260px" height="32px" rounded="8px"></app-skeleton>
+                <div class="company-meta">
+                    <app-skeleton shape="rect" width="76px" height="24px" rounded="6px"></app-skeleton>
+                    <app-skeleton shape="text" width="110px" height="16px"></app-skeleton>
+                    <app-skeleton shape="text" width="130px" height="16px"></app-skeleton>
+                </div>
+            </div>
+            <div class="company-actions">
+                <app-skeleton shape="rect" width="180px" height="32px" rounded="999px"></app-skeleton>
+            </div>
+        </div>
+    </app-card>
+
+    <app-card class="bottom-section">
+        <div class="rep-management-header">
+            <div class="rep-management-title">
+                <h2 class="heading-lg m-0">Representative Management</h2>
+                <p class="text-muted m-0 mt-1">Assign and manage users who can act on behalf of this company.</p>
+            </div>
+            <div style="display: flex; gap: 0.75rem; align-items: center;">
+                <app-skeleton shape="rect" width="240px" height="40px" rounded="10px"></app-skeleton>
+                <app-skeleton shape="rect" width="84px" height="40px" rounded="10px"></app-skeleton>
+            </div>
+        </div>
+
+        <app-table variant="flush" [columns]="columns()" [data]="[]" [isLoading]="true" [skeletonRows]="4"
+            [paginated]="false">
+        </app-table>
     </app-card>
     } @else if (company(); as comp) {
     <app-card class="top-section">

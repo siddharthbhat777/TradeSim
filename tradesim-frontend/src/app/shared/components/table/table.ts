@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, contentChild, contentChildren, Directive, EventEmitter, inject, input, model, Output, signal, TemplateRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Pagination } from '../pagination/pagination';
-import { InlineLoader } from '../loaders/inline-loader/inline-loader';
 import { EmptyState } from '../empty-state/empty-state';
+import { Skeleton } from '../loaders/skeleton/skeleton';
 
 @Directive({ selector: '[tableCell]' })
 export class TableCellDirective {
@@ -22,9 +22,11 @@ export interface TableColumn<T = any> {
   width?: string;
 }
 
+const SKELETON_WIDTHS = ['72%', '56%', '84%', '64%', '48%', '76%'];
+
 @Component({
   selector: 'app-table',
-  imports: [CommonModule, Pagination, InlineLoader, EmptyState],
+  imports: [CommonModule, Pagination, EmptyState, Skeleton],
   templateUrl: './table.html',
   styleUrl: './table.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -35,6 +37,7 @@ export class Table<T = any> {
   readonly variant = input<'default' | 'flush'>('default');
   readonly paginated = input<boolean>(true);
   readonly isLoading = input<boolean>(false);
+  readonly skeletonRows = input<number>(5);
   readonly paginationLabelSuffix = input<string>(' per page');
   readonly paginationMobileLabelSuffix = input<string>(' / pg');
   readonly pageSizeOptions = input<number[]>([10, 25, 50, 100]);
@@ -50,6 +53,10 @@ export class Table<T = any> {
   readonly expandedRowTemplate = contentChild(TableExpandedRowDirective);
 
   readonly expandedRows = signal<Set<T>>(new Set());
+
+  readonly skeletonRowItems = computed(() =>
+    Array.from({ length: Math.max(1, this.skeletonRows()) }, (_, index) => index)
+  );
 
   handleRowClick(row: T): void {
     if (this.expandedRowTemplate()) {
@@ -72,6 +79,10 @@ export class Table<T = any> {
   getCellTemplate(key: string): TemplateRef<any> | null {
     const cell = this.cells().find(c => c.name() === key);
     return cell ? cell.template : null;
+  }
+
+  getSkeletonWidth(rowIndex: number, colIndex: number): string {
+    return SKELETON_WIDTHS[(rowIndex * 3 + colIndex) % SKELETON_WIDTHS.length];
   }
 
   readonly paginatedData = computed(() => {

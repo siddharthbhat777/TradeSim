@@ -1,4 +1,6 @@
-@if (isLoaded() && currentTime()) {
+@if (isLoading()) {
+<app-skeleton shape="rect" width="210px" height="32px" rounded="999px"></app-skeleton>
+} @else if (isLoaded() && currentTime()) {
 <div class="clock">
     <div class="clock__time">
         {{ currentTime() | date:'HH:mm:ss':timezone() }}

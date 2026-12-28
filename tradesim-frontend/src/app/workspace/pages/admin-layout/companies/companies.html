@@ -33,9 +33,9 @@
         </div>
     </div>
 
-    <app-card [isLoading]="isLoading()">
-        <app-table variant="flush" [columns]="columns()" [data]="filteredCompanies()" [paginated]="true"
-            [interactiveRows]="true" (rowClick)="goToDetails($event)">
+    <app-card>
+        <app-table variant="flush" [columns]="columns()" [data]="filteredCompanies()" [isLoading]="isLoading()"
+            [paginated]="true" [interactiveRows]="true" (rowClick)="goToDetails($event)">
 
             <ng-template tableCell="code" let-val>
                 <span class="font-bold highlight">{{ val }}</span>

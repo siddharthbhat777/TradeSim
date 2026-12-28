@@ -23,6 +23,7 @@ import { Slider } from '../../../shared/components/slider/slider';
 import { CheckboxGroup } from '../../../shared/components/checkbox/checkbox-group/checkbox-group';
 import { SegmentedControl, SegmentOption } from '../../../shared/components/segmented-control/segmented-control';
 import { CandlestickChart, CandlestickData } from '../../../shared/components/charts/candlestick-chart/candlestick-chart';
+import { Skeleton } from '../../../shared/components/loaders/skeleton/skeleton';
 import { Clock } from './clock/clock';
 import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
 
@@ -45,6 +46,7 @@ import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
     CheckboxGroup,
     SegmentedControl,
     CandlestickChart,
+    Skeleton,
     Clock,
     FormatCurrencyPipe
   ],
@@ -61,7 +63,13 @@ export class Market implements OnInit {
   private readonly router = inject(Router);
 
   readonly isFilterDrawerOpen = signal<boolean>(false);
-  readonly isLoadingStocks = signal<boolean>(false);
+  readonly isLoadingStocks = signal<boolean>(true);
+  readonly isLoadingExchanges = signal<boolean>(true);
+  readonly isLoadingIndices = signal<boolean>(false);
+  readonly isLoadingChart = signal<boolean>(false);
+  readonly isChartLoading = computed(
+    () => this.isLoadingExchanges() || this.isLoadingIndices() || this.isLoadingChart()
+  );
 
   readonly exchanges = signal<Exchange[]>([]);
   readonly selectedExchangeId = signal<string | null>(null);
@@ -279,6 +287,7 @@ export class Market implements OnInit {
       if (!exchangeId) {
         this.indices.set([]);
         this.selectedIndexId.set(null);
+        this.isLoadingIndices.set(false);
         return;
       }
 
@@ -297,9 +306,26 @@ export class Market implements OnInit {
         }
       }
 
-      const subscription = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe(data => {
-        this.indices.set(data);
-        this.selectedIndexId.set(data.length > 0 ? data[0].id : null);
+      this.isLoadingIndices.set(true);
+      this.isLoadingChart.set(true);
+
+      const subscription = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe({
+        next: (data) => {
+          this.indices.set(data);
+          this.isLoadingIndices.set(false);
+          if (data.length > 0) {
+            this.selectedIndexId.set(data[0].id);
+          } else {
+            this.selectedIndexId.set(null);
+            this.isLoadingChart.set(false);
+          }
+        },
+        error: () => {
+          this.indices.set([]);
+          this.selectedIndexId.set(null);
+          this.isLoadingIndices.set(false);
+          this.isLoadingChart.set(false);
+        }
       });
 
       onCleanup(() => subscription.unsubscribe());
@@ -311,16 +337,22 @@ export class Market implements OnInit {
 
       if (!indexId) {
         this.indexChartData.set([]);
+        if (!untracked(() => this.isLoadingIndices())) {
+          this.isLoadingChart.set(false);
+        }
         return;
       }
 
+      this.isLoadingChart.set(true);
       const limit = interval === 'ONE_DAY' ? 500 : 200;
       const subscription = this.marketIndexService.getIndexCandles(indexId, interval, limit).subscribe({
         next: (candles) => {
           this.indexChartData.set(candles.map(candle => this.toCandlestickData(candle)));
+          this.isLoadingChart.set(false);
         },
         error: () => {
           this.indexChartData.set([]);
+          this.isLoadingChart.set(false);
         }
       });
 
@@ -367,21 +399,28 @@ export class Market implements OnInit {
   ngOnInit(): void {
     const exchangeParam = this.route.snapshot?.queryParamMap?.get('exchange');
 
-    this.exchangeService.getExchanges().subscribe(data => {
-      this.exchanges.set(data);
-      if (data.length > 0) {
-        const matchedFromQuery = exchangeParam
-          ? data.find(exchange =>
-            exchange.code.toLowerCase() === exchangeParam.toLowerCase() ||
-            exchange.id === exchangeParam
-          )
-          : undefined;
-        const savedExchangeId = this.exchangeService.selectedMarketExchangeId?.() ?? null;
-        const matchedFromState = savedExchangeId
-          ? data.find(exchange => exchange.id === savedExchangeId)
-          : undefined;
-        const initialExchange = matchedFromQuery ?? matchedFromState ?? data[0];
-        this.selectedExchangeId.set(initialExchange.id);
+    this.isLoadingExchanges.set(true);
+    this.exchangeService.getExchanges().subscribe({
+      next: (data) => {
+        this.exchanges.set(data);
+        if (data.length > 0) {
+          const matchedFromQuery = exchangeParam
+            ? data.find(exchange =>
+              exchange.code.toLowerCase() === exchangeParam.toLowerCase() ||
+              exchange.id === exchangeParam
+            )
+            : undefined;
+          const savedExchangeId = this.exchangeService.selectedMarketExchangeId?.() ?? null;
+          const matchedFromState = savedExchangeId
+            ? data.find(exchange => exchange.id === savedExchangeId)
+            : undefined;
+          const initialExchange = matchedFromQuery ?? matchedFromState ?? data[0];
+          this.selectedExchangeId.set(initialExchange.id);
+        }
+        this.isLoadingExchanges.set(false);
+      },
+      error: () => {
+        this.isLoadingExchanges.set(false);
       }
     });
 

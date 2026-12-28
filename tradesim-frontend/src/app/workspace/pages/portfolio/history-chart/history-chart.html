@@ -1,6 +1,10 @@
 <app-card class="history-card">
     <h2 class="history-title">Portfolio Value</h2>
     <div class="history-chart-wrapper">
+        @if (isLoading()) {
+        <app-skeleton shape="rect" width="100%" height="320px" rounded="12px"></app-skeleton>
+        } @else {
         <app-area-chart [data]="data()" [currency]="baseCurrency()" [height]="320"></app-area-chart>
+        }
     </div>
 </app-card>

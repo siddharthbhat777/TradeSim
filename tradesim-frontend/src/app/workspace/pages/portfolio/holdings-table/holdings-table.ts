@@ -30,6 +30,7 @@ import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pip
 export class HoldingsTable {
   readonly holdings = input.required<PortfolioHoldingResponse[]>();
   readonly baseCurrency = input.required<string>();
+  readonly isLoading = input<boolean>(false);
 
   readonly searchQuery = signal<string>('');
   readonly currentPage = signal<number>(1);

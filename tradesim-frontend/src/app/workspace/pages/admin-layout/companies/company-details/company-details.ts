@@ -9,6 +9,7 @@ import { Badge } from '../../../../../shared/components/badge/badge';
 import { Button } from '../../../../../shared/components/button/button';
 import { Toggle } from '../../../../../shared/components/toggle/toggle';
 import { Dropdown, DropdownOption } from '../../../../../shared/components/dropdown/dropdown';
+import { Skeleton } from '../../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../../shared/components/dialog/dialog.service';
 import { CompanyService } from '../../../../../services/company/company-service';
@@ -37,6 +38,7 @@ export interface UserDropdownOption extends DropdownOption<string> {
     Button,
     Toggle,
     Dropdown,
+    Skeleton,
     CountryNamePipe
   ],
   templateUrl: './company-details.html',

@@ -1,8 +1,4 @@
-@if (isLoading()) {
-<app-card [isLoading]="true" class="approval-card">
-    <div style="height: 400px;"></div>
-</app-card>
-} @else if (data().length === 0) {
+@if (!isLoading() && data().length === 0) {
 <app-empty-state text="No pending listing requests"
     subtext="All caught up! There are currently no listing requests awaiting exchange approval.">
     <svg icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
@@ -16,7 +12,7 @@
 </app-empty-state>
 } @else {
 <app-card class="approval-card">
-    <app-table variant="flush" [columns]="columns()" [data]="data()" [paginated]="true">
+    <app-table variant="flush" [columns]="columns()" [data]="data()" [isLoading]="isLoading()" [paginated]="true">
 
         <ng-template tableCell="symbol" let-val>
             <span class="font-semibold">{{ val }}</span>

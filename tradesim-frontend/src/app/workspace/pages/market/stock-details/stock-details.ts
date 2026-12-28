@@ -20,6 +20,7 @@ import { EmptyState } from '../../../../shared/components/empty-state/empty-stat
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
 import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { Button } from '../../../../shared/components/button/button';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pipe';
 import { OrderEstimateResponse } from '../../../../models/order';
 
@@ -40,6 +41,7 @@ import { FundManagerModal } from './fund-manager-modal/fund-manager-modal';
     SegmentedControl,
     Drawer,
     Button,
+    Skeleton,
     FormatCurrencyPipe,
     StockHeader,
     OrderTicket,
@@ -64,6 +66,7 @@ export class StockDetails implements OnInit {
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly statSkeletons = [0, 1, 2, 3];
   readonly stock = signal<Stock | null>(null);
   private readonly stockId = computed(() => this.stock()?.id ?? null);
   readonly isLoading = signal<boolean>(true);

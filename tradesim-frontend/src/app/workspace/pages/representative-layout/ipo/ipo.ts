@@ -13,6 +13,7 @@ import { InputDirective } from '../../../../shared/directives/input';
 import { Table, TableColumn, TableCellDirective, TableExpandedRowDirective } from '../../../../shared/components/table/table';
 import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown/dropdown';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 
 import { CompanyService } from '../../../../services/company/company-service';
@@ -42,7 +43,8 @@ import { IpoOfferResponse, IpoSubscriptionResponse } from '../../../../models/ip
     TableCellDirective,
     TableExpandedRowDirective,
     Dropdown,
-    SegmentedControl
+    SegmentedControl,
+    Skeleton
   ],
   templateUrl: './ipo.html',
   styleUrl: './ipo.scss',
@@ -61,7 +63,9 @@ export class Ipo implements OnInit {
   private readonly userService = inject(UserService);
   private readonly notificationService = inject(NotificationService);
 
+  readonly metricSkeletons = [0, 1, 2, 3, 4, 5];
   readonly isLoading = signal(true);
+  readonly isSubscriptionsLoading = signal(false);
   readonly isApplying = signal(false);
   readonly isSubmitting = signal(false);
 
@@ -217,9 +221,11 @@ export class Ipo implements OnInit {
     const relevantOffers = offers.filter(offer => offer.status !== 'PENDING_APPROVAL' && offer.status !== 'REJECTED');
     if (relevantOffers.length === 0) {
       this.subscriptions.set([]);
+      this.isSubscriptionsLoading.set(false);
       return;
     }
 
+    this.isSubscriptionsLoading.set(true);
     const requests = relevantOffers.map(offer =>
       this.ipoService.getSubscriptionsForOffer(offer.id).pipe(catchError(() => of([])))
     );
@@ -230,7 +236,9 @@ export class Ipo implements OnInit {
           .flat()
           .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         this.subscriptions.set(allSubscriptions);
-      }
+        this.isSubscriptionsLoading.set(false);
+      },
+      error: () => this.isSubscriptionsLoading.set(false)
     });
   }
 

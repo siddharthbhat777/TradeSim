@@ -10,7 +10,7 @@
 
             <div class="market-selectors">
                 <app-dropdown [options]="exchangeOptions()" [(ngModel)]="selectedExchangeId"
-                    placeholder="Select Exchange" size="medium">
+                    placeholder="Select Exchange" size="medium" [loading]="isLoadingExchanges()">
                     <ng-template #optionTemplate let-option>
                         <div class="exchange-option">
                             <div class="exchange-option__main">
@@ -27,7 +27,7 @@
                 </app-dropdown>
 
                 <app-dropdown [options]="indexOptions()" [(ngModel)]="selectedIndexId" placeholder="Select Index"
-                    size="medium" [disabled]="indices().length === 0">
+                    size="medium" [loading]="isLoadingIndices()" [disabled]="indices().length === 0">
                 </app-dropdown>
             </div>
         </div>
@@ -43,7 +43,11 @@
         </div>
         }
 
-        @if (indexChartData().length > 0) {
+        @if (isChartLoading()) {
+        <app-card>
+            <app-skeleton shape="rect" width="100%" height="350px" rounded="12px"></app-skeleton>
+        </app-card>
+        } @else if (indexChartData().length > 0) {
         <div class="chart-container">
             <app-candlestick-chart [data]="indexChartData()" width="100%" [height]="350"
                 [currency]="currentExchangeCurrency()"></app-candlestick-chart>
@@ -93,9 +97,10 @@
     </section>
 
     <section class="market-data">
-        <app-table [data]="filteredAndSortedStocks()" [columns]="tableColumns" [isLoading]="isLoadingStocks()"
-            emptyText="No stocks found" emptySubtext="Try adjusting your filters or search query."
-            [interactiveRows]="true" (rowClick)="onSelectStock($event)">
+        <app-table [data]="filteredAndSortedStocks()" [columns]="tableColumns"
+            [isLoading]="isLoadingStocks() || isLoadingExchanges()" emptyText="No stocks found"
+            emptySubtext="Try adjusting your filters or search query." [interactiveRows]="true"
+            (rowClick)="onSelectStock($event)">
 
             <ng-template tableCell="symbol" let-val>
                 <span class="fw-semibold" style="color: var(--primary);">{{ val }}</span>

@@ -8,6 +8,7 @@ import { SegmentedControl, SegmentOption } from '../../../../shared/components/s
 import { Button } from '../../../../shared/components/button/button';
 import { Badge } from '../../../../shared/components/badge/badge';
 import { InlineLoader } from '../../../../shared/components/loaders/inline-loader/inline-loader';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { SimulationService } from '../../../../services/simulation/simulation-service';
 import {
@@ -35,7 +36,8 @@ interface RegimeCardOption {
     SegmentedControl,
     Button,
     Badge,
-    InlineLoader
+    InlineLoader,
+    Skeleton
   ],
   templateUrl: './simulation-controls.html',
   styleUrl: './simulation-controls.scss',
@@ -47,6 +49,7 @@ export class SimulationControls implements OnInit {
 
   readonly demoModeChanged = output<boolean>();
 
+  readonly toggleSkeletons = [0, 1, 2];
   readonly status = signal<SimulationStatusResponse | null>(null);
   readonly isLoading = signal(true);
   readonly isUpdating = signal(false);

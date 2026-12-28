@@ -41,6 +41,7 @@ import {
 import { OtpPurpose, Role } from '../../../constants/auth';
 import { SegmentedControl, SegmentOption } from '../../../shared/components/segmented-control/segmented-control';
 import { InlineLoader } from '../../../shared/components/loaders/inline-loader/inline-loader';
+import { Skeleton } from '../../../shared/components/loaders/skeleton/skeleton';
 import { SimulationControls } from './simulation-controls/simulation-controls';
 
 const PASSWORD_PATTERN = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*]).{8,}$/;
@@ -64,6 +65,7 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
     FormatCurrencyPipe,
     SegmentedControl,
     InlineLoader,
+    Skeleton,
     SimulationControls
   ],
   templateUrl: './settings.html',

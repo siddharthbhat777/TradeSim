@@ -4,11 +4,7 @@
 </div>
 
 @if (activeTab() === 'PENDING') {
-@if (isLoading()) {
-<app-card [isLoading]="true" class="approval-card">
-    <div style="height: 400px;"></div>
-</app-card>
-} @else if (pendingData().length === 0) {
+@if (!isLoading() && pendingData().length === 0) {
 <app-empty-state text="No pending IPO offers"
     subtext="All caught up! There are currently no initial public offerings awaiting your review.">
     <svg icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
@@ -22,7 +18,8 @@
 </app-empty-state>
 } @else {
 <app-card class="approval-card">
-    <app-table variant="flush" [columns]="pendingColumns()" [data]="pendingData()" [paginated]="true">
+    <app-table variant="flush" [columns]="pendingColumns()" [data]="pendingData()" [isLoading]="isLoading()"
+        [paginated]="true">
 
         <ng-template tableCell="symbol" let-val>
             <span class="font-semibold">{{ val }}</span>
@@ -82,11 +79,7 @@
 </app-card>
 }
 } @else {
-@if (isLoading()) {
-<app-card [isLoading]="true" class="approval-card">
-    <div style="height: 400px;"></div>
-</app-card>
-} @else if (readyData().length === 0) {
+@if (!isLoading() && readyData().length === 0) {
 <app-empty-state text="No IPOs ready for allotment"
     subtext="There are no open IPOs whose subscription windows have fully closed.">
     <svg icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
@@ -97,7 +90,8 @@
 </app-empty-state>
 } @else {
 <app-card class="approval-card">
-    <app-table variant="flush" [columns]="readyColumns()" [data]="readyData()" [paginated]="true">
+    <app-table variant="flush" [columns]="readyColumns()" [data]="readyData()" [isLoading]="isLoading()"
+        [paginated]="true">
 
         <ng-template tableCell="symbol" let-val>
             <span class="font-semibold">{{ val }}</span>

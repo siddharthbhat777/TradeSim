@@ -1,16 +1,10 @@
 <div class="team-container">
-    @if (isLoading()) {
-    <app-card [isLoading]="true">
-        <div style="height: 400px;"></div>
-    </app-card>
-    } @else {
-
     <header class="page-header">
         <div>
             <h1 class="heading-xl m-0">Corporate Representatives</h1>
             <p class="text-body text-muted m-0">Manage users with access to your company dashboard.</p>
         </div>
-        @if (isPrimaryContact()) {
+        @if (!isLoading() && isPrimaryContact()) {
         <app-button variant="primary" (buttonClick)="openAddModal()">
             Add Representative
         </app-button>
@@ -21,7 +15,11 @@
         <app-card class="metric-card">
             <div class="metric-content">
                 <span class="metric-label">Active Team Members</span>
+                @if (isLoading()) {
+                <app-skeleton shape="rect" width="64px" height="32px" rounded="8px"></app-skeleton>
+                } @else {
                 <span class="metric-value">{{ activeRepsCount() }}</span>
+                }
             </div>
             <div class="metric-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -35,8 +33,8 @@
     </div>
 
     <app-card>
-        <app-table variant="flush" [columns]="columns()" [data]="representatives()"
-            emptyText="No representatives found.">
+        <app-table variant="flush" [columns]="columns()" [data]="representatives()" [isLoading]="isLoading()"
+            [skeletonRows]="4" emptyText="No representatives found.">
 
             <ng-template tableCell="user" let-row="row">
                 <div class="user-meta">
@@ -121,6 +119,5 @@
             </form>
         </div>
     </app-modal>
-    }
     }
 </div>

@@ -1,5 +1,16 @@
 <app-card class="allocation-card">
     <h2 class="allocation-title">Asset Allocation</h2>
+    @if (isLoading()) {
+    <div class="allocation-skeleton">
+        <app-skeleton shape="circle" width="220px" height="220px"></app-skeleton>
+        <div class="allocation-skeleton__legend">
+            <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
+            <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
+            <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
+        </div>
+    </div>
+    } @else {
     <app-pie-chart-container [data]="data()" [currency]="baseCurrency()" legendPosition="bottom" chartStyle="donut"
         [size]="240"></app-pie-chart-container>
+    }
 </app-card>

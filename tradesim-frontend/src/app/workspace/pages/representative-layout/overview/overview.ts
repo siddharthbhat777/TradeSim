@@ -10,6 +10,7 @@ import { Alert } from '../../../../shared/components/alert/alert';
 import { PriceIndicator } from '../../../../shared/components/price-indicator/price-indicator';
 import { AreaChart, AreaChartData } from '../../../../shared/components/charts/area-chart/area-chart';
 import { Table, TableColumn, TableCellDirective } from '../../../../shared/components/table/table';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pipe';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { CustomInput } from '../../../../shared/components/input/input';
@@ -35,6 +36,7 @@ import { Exchange } from '../../../../models/exchange';
     AreaChart,
     Table,
     TableCellDirective,
+    Skeleton,
     FormatCurrencyPipe,
     CustomInput,
     InputDirective
@@ -56,7 +58,11 @@ export class Overview {
     this.paramMap()?.get('companyId') ?? this.route.parent?.snapshot.paramMap.get('companyId') ?? null
   );
 
+  readonly metricSkeletons = [0, 1, 2, 3];
+  readonly identitySkeletons = [0, 1, 2, 3, 4, 5];
+
   readonly isLoading = signal(true);
+  readonly isChartLoading = signal(false);
   readonly company = signal<CompanyResponse | null>(null);
   readonly stock = signal<Stock | null>(null);
   readonly exchange = signal<Exchange | null>(null);
@@ -100,6 +106,7 @@ export class Overview {
       if (!id) return;
 
       this.isLoading.set(true);
+      this.isChartLoading.set(false);
       let innerSub: { unsubscribe: () => void } | undefined;
       let candleSub: { unsubscribe: () => void } | undefined;
 
@@ -119,27 +126,37 @@ export class Overview {
               if (matchedStock) {
                 const matchedExchange = exchanges.find(exchange => exchange.id === matchedStock.exchangeId) ?? null;
                 this.exchange.set(matchedExchange);
+                this.isChartLoading.set(true);
 
                 candleSub = this.stockService.getStockCandles(matchedStock.id, 'ONE_DAY', 365).subscribe({
                   next: (candles) => {
                     this.chartData.set(candles.map(candle => ({ time: candle.time, value: candle.close })));
+                    this.isChartLoading.set(false);
                   },
                   error: () => {
                     this.chartData.set([]);
+                    this.isChartLoading.set(false);
                   }
                 });
               } else {
                 this.exchange.set(null);
                 this.chartData.set([]);
+                this.isChartLoading.set(false);
               }
 
               this.allRepresentatives.set(reps);
               this.isLoading.set(false);
             },
-            error: () => this.isLoading.set(false)
+            error: () => {
+              this.isChartLoading.set(false);
+              this.isLoading.set(false);
+            }
           });
         },
-        error: () => this.isLoading.set(false)
+        error: () => {
+          this.isChartLoading.set(false);
+          this.isLoading.set(false);
+        }
       });
 
       onCleanup(() => {

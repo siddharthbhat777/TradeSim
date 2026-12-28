@@ -59,6 +59,7 @@ export class Order implements OnInit {
 
   readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
   readonly allOrders = this.orderService.orders;
+  readonly isLoading = computed(() => this.orderService.isLoading?.() ?? false);
 
   readonly searchQuery = signal<string>('');
   readonly activeSort = signal<string>('DATE_DESC');
@@ -243,7 +244,7 @@ export class Order implements OnInit {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(event => {
       if (['ORDER_FILLED', 'ORDER_CANCELLED', 'MARGIN_LIQUIDATION'].includes(event.type)) {
-        this.orderService.loadOrders();
+        this.orderService.loadOrders(true);
       }
     });
   }
@@ -301,7 +302,7 @@ export class Order implements OnInit {
         this.orderService.cancelOrder(orderId).subscribe({
           next: () => {
             this.toastService.success('Order cancelled successfully.');
-            this.orderService.loadOrders();
+            this.orderService.loadOrders(true);
             this.isCancelling.set(null);
           },
           error: () => {

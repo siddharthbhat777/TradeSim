@@ -3,9 +3,13 @@
         <app-card variant="surface" class="hero-card">
             <div class="hero-card__header">
                 <span class="hero-card__title">Total Balance ({{ baseCurrency() }})</span>
+                @if (isWalletLoading()) {
+                <app-skeleton shape="rect" width="180px" height="36px" rounded="8px"></app-skeleton>
+                } @else {
                 <strong class="hero-card__value">
                     {{ baseBucket()?.balance | formatCurrency:baseCurrency():'currency':2 }}
                 </strong>
+                }
             </div>
 
             <div class="hero-card__grid">
@@ -18,8 +22,12 @@
                         </svg>
                         <span>Available</span>
                     </div>
+                    @if (isWalletLoading()) {
+                    <app-skeleton shape="rect" width="100px" height="22px" rounded="6px"></app-skeleton>
+                    } @else {
                     <span class="hero-inner-card__amount">{{ baseBucket()?.availableBalance |
                         formatCurrency:baseCurrency():'decimal':2 }}</span>
+                    }
                 </div>
 
                 <div class="hero-inner-card">
@@ -31,20 +39,24 @@
                         </svg>
                         <span>Locked</span>
                     </div>
+                    @if (isWalletLoading()) {
+                    <app-skeleton shape="rect" width="100px" height="22px" rounded="6px"></app-skeleton>
+                    } @else {
                     <span class="hero-inner-card__amount">{{ baseBucket()?.lockedBalance |
                         formatCurrency:baseCurrency():'decimal':2 }}</span>
+                    }
                 </div>
             </div>
         </app-card>
 
         <app-card>
-            <app-fund-manager [showHeader]="false" (completed)="refreshData()"></app-fund-manager>
+            <app-fund-manager [showHeader]="false" (completed)="refreshData(true)"></app-fund-manager>
         </app-card>
 
         <app-card class="mc-card">
             <div class="mc-card__header">
                 <h3>Multi-Currency Wallets</h3>
-                @if (multiCurrencyStatus() !== 'APPROVED') {
+                @if (!isWalletLoading() && multiCurrencyStatus() !== 'APPROVED') {
                 <app-badge
                     [color]="multiCurrencyStatus() === 'PENDING' ? 'warning' : (multiCurrencyStatus() === 'REJECTED' ? 'danger' : 'secondary')">
                     {{ multiCurrencyStatus() | titlecase }}
@@ -52,7 +64,12 @@
                 }
             </div>
 
-            @if (isMultiCurrencyApproved()) {
+            @if (isWalletLoading()) {
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <app-skeleton shape="rect" width="100%" height="68px" rounded="10px"></app-skeleton>
+                <app-skeleton shape="rect" width="100%" height="68px" rounded="10px"></app-skeleton>
+            </div>
+            } @else if (isMultiCurrencyApproved()) {
             <div class="mc-grid">
                 @for (bucket of foreignBuckets(); track bucket.currency) {
                 <div class="mc-bucket">

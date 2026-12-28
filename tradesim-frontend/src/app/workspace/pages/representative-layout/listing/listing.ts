@@ -13,6 +13,7 @@ import { InputDirective } from '../../../../shared/directives/input';
 import { Table, TableColumn, TableCellDirective } from '../../../../shared/components/table/table';
 import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown/dropdown';
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
 
@@ -51,7 +52,8 @@ export interface OverviewTimelineItem {
     Table,
     TableCellDirective,
     Dropdown,
-    SegmentedControl
+    SegmentedControl,
+    Skeleton
   ],
   templateUrl: './listing.html',
   styleUrl: './listing.scss',

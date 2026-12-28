@@ -16,7 +16,7 @@
         </div>
     </div>
 
-    <app-card [isLoading]="isLoading()">
+    <app-card>
         @if (!isLoading() && processedSubscriptions().length === 0) {
         <div class="ipo-empty-wrapper">
             <app-empty-state text="No IPO applications found"
@@ -32,8 +32,8 @@
             </app-empty-state>
         </div>
         } @else {
-        <app-table variant="flush" [columns]="columns" [data]="processedSubscriptions()" [(currentPage)]="currentPage"
-            [(pageSize)]="pageSize">
+        <app-table variant="flush" [columns]="columns" [data]="processedSubscriptions()" [isLoading]="isLoading()"
+            [(currentPage)]="currentPage" [(pageSize)]="pageSize">
 
             <ng-template tableCell="symbol" let-row="row">
                 <span class="fw-semibold" style="color: var(--primary);">{{ row.symbol }}</span>

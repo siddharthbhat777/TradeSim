@@ -5,8 +5,51 @@
     </header>
 
     @if (isLoading()) {
-    <app-card [isLoading]="true">
-        <div style="height: 400px;"></div>
+    <div class="metrics-row">
+        @for (item of metricSkeletons; track item) {
+        <app-card>
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <app-skeleton shape="text" width="110px" height="14px"></app-skeleton>
+                <app-skeleton shape="rect" width="140px" height="32px" rounded="8px"></app-skeleton>
+                <app-skeleton shape="text" width="90px" height="12px"></app-skeleton>
+            </div>
+        </app-card>
+        }
+    </div>
+
+    <div class="content-grid">
+        <app-card class="identity-card">
+            <h2 class="section-title m-0">Corporate Identity</h2>
+            <hr class="divider" />
+            <div class="detail-list">
+                @for (item of identitySkeletons; track item) {
+                <div class="detail-group">
+                    <app-skeleton shape="text" width="100px" height="12px"></app-skeleton>
+                    <app-skeleton shape="text" width="160px" height="18px"></app-skeleton>
+                </div>
+                }
+            </div>
+        </app-card>
+
+        <app-card class="chart-card">
+            <h2 class="section-title m-0">Performance Snapshot</h2>
+            <hr class="divider" />
+            <app-skeleton shape="rect" width="100%" height="320px" rounded="12px"></app-skeleton>
+        </app-card>
+    </div>
+
+    <app-card class="team-card">
+        <div class="team-header">
+            <div>
+                <h2 class="section-title m-0">Authorized Representatives</h2>
+                <p class="text-body text-muted m-0" style="margin-top: 0.25rem;">
+                    Users actively managing the corporate lifecycle for your company.
+                </p>
+            </div>
+        </div>
+        <app-table variant="flush" [columns]="representativeColumns()" [data]="[]" [isLoading]="true" [skeletonRows]="4"
+            [paginated]="false">
+        </app-table>
     </app-card>
     } @else if (company(); as comp) {
 
@@ -126,7 +169,9 @@
             <h2 class="section-title m-0">Performance Snapshot</h2>
             <hr class="divider" />
 
-            @if (chartData().length > 0 && stock()) {
+            @if (isChartLoading()) {
+            <app-skeleton shape="rect" width="100%" height="320px" rounded="12px"></app-skeleton>
+            } @else if (chartData().length > 0 && stock()) {
             <div class="chart-wrapper">
                 <app-area-chart [data]="chartData()" [width]="700" [height]="320" [currency]="stock()!.currency">
                 </app-area-chart>

@@ -2,7 +2,7 @@ import { Injectable, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environment/environment';
 import { skipInterceptors } from '../../shared/utils/http-context';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { OrderHistoryResponse, OrderRequest, OrderEstimateResponse } from '../../models/order';
 
 @Injectable({
@@ -15,12 +15,29 @@ export class OrderService {
   private orderState = signal<OrderHistoryResponse[]>([]);
   public readonly orders = this.orderState.asReadonly();
 
-  loadOrders(): void {
-    this.http.get<OrderHistoryResponse[]>(this.ordersURL, {
+  private loadingState = signal<boolean>(false);
+  public readonly isLoading = this.loadingState.asReadonly();
+
+  private loadOrdersSub?: Subscription;
+
+  loadOrders(silent = false): void {
+    this.loadOrdersSub?.unsubscribe();
+
+    if (!silent) {
+      this.loadingState.set(true);
+    }
+
+    this.loadOrdersSub = this.http.get<OrderHistoryResponse[]>(this.ordersURL, {
       context: skipInterceptors({ loader: true })
     }).subscribe({
-      next: (data) => this.orderState.set(data),
-      error: () => this.orderState.set([])
+      next: (data) => {
+        this.orderState.set(data);
+        this.loadingState.set(false);
+      },
+      error: () => {
+        this.orderState.set([]);
+        this.loadingState.set(false);
+      }
     });
   }
 

@@ -20,6 +20,7 @@ import { CheckboxGroup } from '../../../shared/components/checkbox/checkbox-grou
 import { FundManager } from '../../components/fund-manager/fund-manager';
 import { SegmentedControl } from '../../../shared/components/segmented-control/segmented-control';
 import { Slider } from '../../../shared/components/slider/slider';
+import { Skeleton } from '../../../shared/components/loaders/skeleton/skeleton';
 import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
 import { Dropdown } from '../../../shared/components/dropdown/dropdown';
 
@@ -42,6 +43,7 @@ import { Dropdown } from '../../../shared/components/dropdown/dropdown';
     FundManager,
     SegmentedControl,
     Slider,
+    Skeleton,
     FormatCurrencyPipe,
     Dropdown
   ],
@@ -59,6 +61,7 @@ export class Wallet implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly wallet = this.walletService.wallet;
+  readonly isWalletLoading = computed(() => this.wallet() === null);
   readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
 
   readonly baseBucket = computed(() => {
@@ -236,25 +239,27 @@ export class Wallet implements OnInit {
   });
 
   ngOnInit(): void {
-    this.refreshData();
+    this.refreshData(false);
 
     this.notificationService.notificationEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
       if (['WALLET_REQUEST', 'ORDER_FILLED', 'ORDER_CANCELLED', 'MARGIN_LIQUIDATION', 'IPO_ALLOTMENT'].includes(event.type)) {
-        this.refreshData();
+        this.refreshData(true);
       }
     });
   }
 
-  refreshData(): void {
+  refreshData(silent = true): void {
     if (!this.tradingAccountService.tradingAccount()) {
       this.tradingAccountService.loadTradingAccount();
     }
     this.walletService.loadWallet();
-    this.loadLedger();
+    this.loadLedger(silent);
   }
 
-  private loadLedger(): void {
-    this.isLedgerLoading.set(true);
+  private loadLedger(silent: boolean): void {
+    if (!silent) {
+      this.isLedgerLoading.set(true);
+    }
     this.ledgerService.getMyLedger().subscribe({
       next: (data) => {
         this.ledgerData.set(data);

@@ -12,6 +12,7 @@ import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown
 import { CandlestickChart, CandlestickData } from '../../../../shared/components/charts/candlestick-chart/candlestick-chart';
 import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
 import { Button } from '../../../../shared/components/button/button';
+import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ExchangeService } from '../../../../services/exchange/exchange-service';
 import { MarketIndexService } from '../../../../services/market-index/market-index-service';
 import { UserService } from '../../../../services/user/user-service';
@@ -52,7 +53,8 @@ interface PendingAction {
     Dropdown,
     CandlestickChart,
     EmptyState,
-    Button
+    Button,
+    Skeleton
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
@@ -71,6 +73,14 @@ export class Dashboard implements OnInit {
   private readonly dataSync = inject(DataSyncService);
   private readonly marketDataService = inject(MarketDataService);
   private readonly destroyRef = inject(DestroyRef);
+
+  readonly kpiSkeletonItems = [0, 1, 2, 3];
+  readonly isDashboardLoading = signal(true);
+  readonly isIndicesLoading = signal(false);
+  readonly isChartLoading = signal(false);
+  readonly isMarketPulseLoading = computed(
+    () => this.isDashboardLoading() || this.isIndicesLoading() || this.isChartLoading()
+  );
 
   readonly stats = signal<DashboardStats | null>(null);
 
@@ -106,17 +116,29 @@ export class Dashboard implements OnInit {
       if (!exchangeId) {
         this.indices.set([]);
         this.selectedIndexId.set(null);
+        this.isIndicesLoading.set(false);
         return;
       }
+
+      this.isIndicesLoading.set(true);
+      this.isChartLoading.set(true);
 
       const sub = this.marketIndexService.getIndicesByExchange(exchangeId).subscribe({
         next: (indices) => {
           this.indices.set(indices);
+          this.isIndicesLoading.set(false);
           if (indices.length > 0) {
             this.selectedIndexId.set(indices[0].id);
           } else {
             this.selectedIndexId.set(null);
+            this.isChartLoading.set(false);
           }
+        },
+        error: () => {
+          this.indices.set([]);
+          this.selectedIndexId.set(null);
+          this.isIndicesLoading.set(false);
+          this.isChartLoading.set(false);
         }
       });
 
@@ -127,8 +149,13 @@ export class Dashboard implements OnInit {
       const indexId = this.selectedIndexId();
       if (!indexId) {
         this.chartData.set([]);
+        if (!untracked(() => this.isIndicesLoading())) {
+          this.isChartLoading.set(false);
+        }
         return;
       }
+
+      this.isChartLoading.set(true);
 
       const sub = this.marketIndexService.getIndexCandles(indexId, 'ONE_DAY', 365).subscribe({
         next: (candles) => {
@@ -139,9 +166,11 @@ export class Dashboard implements OnInit {
             low: c.low,
             close: c.close
           })));
+          this.isChartLoading.set(false);
         },
         error: () => {
           this.chartData.set([]);
+          this.isChartLoading.set(false);
         }
       });
 
@@ -168,11 +197,11 @@ export class Dashboard implements OnInit {
   }
 
   ngOnInit(): void {
-    this.loadDashboardData();
+    this.loadDashboardData(false);
 
     this.dataSync.syncEvents$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
       if (['WALLET_UPDATE', 'LISTING_UPDATE', 'IPO_UPDATE', 'VISIBILITY_UPDATE'].includes(event.type as string)) {
-        this.loadDashboardData();
+        this.loadDashboardData(true);
       }
     });
   }
@@ -219,7 +248,11 @@ export class Dashboard implements OnInit {
     }
   }
 
-  private loadDashboardData(): void {
+  private loadDashboardData(silent: boolean): void {
+    if (!silent) {
+      this.isDashboardLoading.set(true);
+    }
+
     forkJoin({
       users: this.userService.getAllUsers().pipe(catchError(() => of([]))),
       companies: this.companyService.getCompanies().pipe(catchError(() => of([]))),
@@ -271,6 +304,10 @@ export class Dashboard implements OnInit {
 
         actions.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
         this.pendingActions.set(actions.slice(0, 5));
+        this.isDashboardLoading.set(false);
+      },
+      error: () => {
+        this.isDashboardLoading.set(false);
       }
     });
   }

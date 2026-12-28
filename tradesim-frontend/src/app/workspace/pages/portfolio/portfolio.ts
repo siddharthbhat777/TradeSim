@@ -38,6 +38,10 @@ export class Portfolio implements OnInit {
   readonly historyData = signal<AreaChartData[]>([]);
   readonly riskData = signal<RiskResponse | null>(null);
 
+  readonly isPortfolioLoading = computed(() => this.portfolio() === null);
+  readonly isHistoryLoading = signal(true);
+  readonly isRiskLoading = signal(true);
+
   readonly baseCurrency = computed(() => this.tradingAccountService.tradingAccount()?.baseCurrency || 'INR');
 
   readonly exposureData = computed<PieChartData[]>(() => {
@@ -72,18 +76,23 @@ export class Portfolio implements OnInit {
       this.tradingAccountService.loadTradingAccount();
     }
 
-    this.loadData();
+    this.loadData(false);
 
     this.notificationService.notificationEvents$.pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(event => {
       if (['ORDER_FILLED', 'MARGIN_LIQUIDATION', 'CAP_TABLE_ALLOCATION', 'IPO_ALLOTMENT'].includes(event.type)) {
-        this.loadData();
+        this.loadData(true);
       }
     });
   }
 
-  private loadData(): void {
+  private loadData(silent: boolean): void {
+    if (!silent) {
+      this.isHistoryLoading.set(true);
+      this.isRiskLoading.set(true);
+    }
+
     this.portfolioService.loadPortfolio();
 
     this.portfolioService.getPortfolioHistory().subscribe({
@@ -92,12 +101,20 @@ export class Portfolio implements OnInit {
           time: item.snapshotDate,
           value: item.equity
         })));
+        this.isHistoryLoading.set(false);
+      },
+      error: () => {
+        this.isHistoryLoading.set(false);
       }
     });
 
     this.riskService.getMyRisk().subscribe({
       next: (risk) => {
         this.riskData.set(risk);
+        this.isRiskLoading.set(false);
+      },
+      error: () => {
+        this.isRiskLoading.set(false);
       }
     });
   }

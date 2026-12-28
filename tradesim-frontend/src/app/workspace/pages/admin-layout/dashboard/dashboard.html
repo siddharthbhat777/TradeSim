@@ -1,5 +1,19 @@
 <div class="dashboard-container">
-    @if (stats(); as currentStats) {
+    @if (isDashboardLoading()) {
+    <div class="kpi-grid">
+        @for (item of kpiSkeletonItems; track item) {
+        <app-card>
+            <div class="kpi-card">
+                <div class="kpi-card__header">
+                    <app-skeleton shape="text" width="120px" height="14px"></app-skeleton>
+                    <app-skeleton shape="circle" width="22px" height="22px"></app-skeleton>
+                </div>
+                <app-skeleton shape="rect" width="84px" height="32px" rounded="8px"></app-skeleton>
+            </div>
+        </app-card>
+        }
+    </div>
+    } @else if (stats(); as currentStats) {
     <div class="kpi-grid">
         <app-card>
             <div class="kpi-card">
@@ -81,6 +95,10 @@
         <div class="market-pulse-header">
             <h2 class="heading-lg">Market Pulse</h2>
             <div class="market-controls">
+                @if (isDashboardLoading()) {
+                <app-skeleton shape="rect" width="152px" height="42px" rounded="10px"></app-skeleton>
+                <app-skeleton shape="rect" width="152px" height="42px" rounded="10px"></app-skeleton>
+                } @else {
                 <app-dropdown [options]="exchangeOptions()" [ngModel]="selectedExchangeId()"
                     (ngModelChange)="onExchangeChange($event)" size="medium" placeholder="Select Exchange"
                     [showErrors]="false" [reserveMessageSpace]="false">
@@ -91,14 +109,19 @@
 
                 <app-dropdown [options]="indexOptions()" [ngModel]="selectedIndexId()"
                     (ngModelChange)="onIndexChange($event)" size="medium" placeholder="Select Index"
-                    [disabled]="!selectedExchangeId() || indexOptions().length === 0" [showErrors]="false"
-                    [reserveMessageSpace]="false">
+                    [disabled]="!selectedExchangeId() || indexOptions().length === 0 || isIndicesLoading()"
+                    [showErrors]="false" [reserveMessageSpace]="false">
                 </app-dropdown>
+                }
             </div>
         </div>
 
         <div class="market-chart-wrapper">
-            @if (chartData().length > 0) {
+            @if (isMarketPulseLoading()) {
+            <div class="chart-skeleton">
+                <app-skeleton shape="rect" width="100%" height="360px" rounded="12px"></app-skeleton>
+            </div>
+            } @else if (chartData().length > 0) {
             <app-candlestick-chart [data]="chartData()" width="100%" [height]="400"
                 [currency]="selectedExchangeCurrency()">
             </app-candlestick-chart>
@@ -128,8 +151,9 @@
             </div>
         </div>
 
-        <app-table variant="flush" [columns]="actionColumns()" [data]="pendingActions()" [paginated]="false"
-            [interactiveRows]="true" emptyText="No pending approvals at this time." (rowClick)="onActionClick($event)">
+        <app-table variant="flush" [columns]="actionColumns()" [data]="pendingActions()"
+            [isLoading]="isDashboardLoading()" [skeletonRows]="5" [paginated]="false" [interactiveRows]="true"
+            emptyText="No pending approvals at this time." (rowClick)="onActionClick($event)">
 
             <ng-template tableCell="type" let-val>
                 <app-badge [color]="getBadgeColor(val)">{{ val }}</app-badge>
