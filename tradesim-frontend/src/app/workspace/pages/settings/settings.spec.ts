@@ -187,13 +187,24 @@ describe('Settings', () => {
     expect(mockThemeService.setTheme).toHaveBeenCalledWith('SYSTEM');
   });
 
-  it('should display read-only username and copy it to clipboard', async () => {
+  it('should display read-only username, country, and base currency and copy username to clipboard', async () => {
     fixture.detectChanges();
 
     const usernameInput = fixture.nativeElement.querySelector('input[aria-label="Username"]') as HTMLInputElement;
+    const countryInput = fixture.nativeElement.querySelector('input[aria-label="Country"]') as HTMLInputElement;
+    const currencyInput = fixture.nativeElement.querySelector('input[aria-label="Base Currency"]') as HTMLInputElement;
+
     expect(usernameInput).not.toBeNull();
     expect(usernameInput.value).toBe('john');
     expect(usernameInput.readOnly).toBe(true);
+
+    expect(countryInput).not.toBeNull();
+    expect(countryInput.value).toBe('India');
+    expect(countryInput.readOnly).toBe(true);
+
+    expect(currencyInput).not.toBeNull();
+    expect(currencyInput.value).toContain('INR');
+    expect(currencyInput.readOnly).toBe(true);
 
     component.copyUsername();
     await Promise.resolve();
@@ -217,7 +228,7 @@ describe('Settings', () => {
     expect(component.showCurrentPassword()).toBe(false);
   });
 
-  it('should render simulation controls for admin user', () => {
+  it('should render simulation controls and hide base currency for admin user', () => {
     currentUserSignal.set({ role: 'ADMIN', username: 'admin' });
     mockUserService.getProfile.mockReturnValue(of({ ...mockProfile, role: 'ADMIN' }));
 
@@ -225,6 +236,8 @@ describe('Settings', () => {
 
     expect(component.isAdmin()).toBe(true);
     expect(fixture.nativeElement.querySelector('app-simulation-controls')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[aria-label="Country"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[aria-label="Base Currency"]')).toBeNull();
     expect(mockSimulationService.getStatus).toHaveBeenCalledTimes(1);
   });
 

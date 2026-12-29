@@ -92,8 +92,31 @@
   font-weight: 650;
 }
 
-.username-section {
+.account-identity {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
   margin-top: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+
+  @container settingsPanel (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.account-identity__username {
+  @container settingsPanel (min-width: 640px) {
+    grid-column: 1 / -1;
+  }
+}
+
+.account-identity--two-col {
+  .account-identity__username {
+    @container settingsPanel (min-width: 640px) {
+      grid-column: auto;
+    }
+  }
 }
 
 .username-input {
@@ -147,7 +170,7 @@
 }
 
 .profile-form {
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
 }
 
 .form-stack {

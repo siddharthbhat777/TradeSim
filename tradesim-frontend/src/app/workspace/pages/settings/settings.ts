@@ -26,6 +26,7 @@ import { InputDirective } from '../../../shared/directives/input';
 import { Button } from '../../../shared/components/button/button';
 import { Modal } from '../../../shared/components/modal/modal';
 import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
+import { CountryNamePipe } from '../../../shared/pipes/country-name-pipe';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../shared/components/dialog/dialog.service';
 import { AuthService } from '../../../services/auth/auth-service';
@@ -64,6 +65,7 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
     Button,
     Modal,
     FormatCurrencyPipe,
+    CountryNamePipe,
     SegmentedControl,
     InlineLoader,
     Skeleton,
@@ -86,6 +88,20 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
   readonly baseCurrency = signal('INR');
   readonly isLoading = signal(true);
   readonly usernameCopied = signal(false);
+
+  readonly baseCurrencyDisplay = computed(() => {
+    const code = this.baseCurrency()?.trim().toUpperCase();
+    if (!code) {
+      return '--';
+    }
+    try {
+      const displayNames = new Intl.DisplayNames(['en'], { type: 'currency' });
+      const name = displayNames.of(code);
+      return name && name.toUpperCase() !== code ? `${code} — ${name}` : code;
+    } catch {
+      return code;
+    }
+  });
 
   readonly settingsLock = signal<SettingsLockStatusResponse | null>(null);
   readonly isDemoModeActive = computed(() => this.settingsLock()?.demoModeActive ?? false);

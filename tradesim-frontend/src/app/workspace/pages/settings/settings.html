@@ -84,27 +84,40 @@
     <app-card>
         <h2 class="section-title">Profile Information</h2>
 
-        <div class="username-section">
-            <app-input label="Username" helperText="Your sign-in handle. Usernames cannot be changed.">
-                <input appInput type="text" class="username-input" [value]="profile()?.username || ''" readonly
-                    aria-label="Username" />
-                <button type="button" suffix class="input-action-btn"
-                    [class.input-action-btn--copied]="usernameCopied()" [disabled]="!profile()?.username"
-                    (click)="copyUsername()" aria-label="Copy username" title="Copy username">
-                    @if (usernameCopied()) {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                        stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                    } @else {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                        stroke-linejoin="round" aria-hidden="true">
-                        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
-                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
-                    </svg>
-                    }
-                </button>
+        <div class="account-identity" [class.account-identity--two-col]="isAdmin()">
+            <div class="account-identity__username">
+                <app-input label="Username" helperText="Your sign-in handle. Usernames cannot be changed.">
+                    <input appInput type="text" class="username-input" [value]="profile()?.username || ''" readonly
+                        aria-label="Username" />
+                    <button type="button" suffix class="input-action-btn"
+                        [class.input-action-btn--copied]="usernameCopied()" [disabled]="!profile()?.username"
+                        (click)="copyUsername()" aria-label="Copy username" title="Copy username">
+                        @if (usernameCopied()) {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        } @else {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                        </svg>
+                        }
+                    </button>
+                </app-input>
+            </div>
+
+            <app-input label="Country" helperText="Registered region. Cannot be changed.">
+                <input appInput type="text" [value]="(profile()?.countryCode | countryName) || '--'" readonly
+                    aria-label="Country" />
             </app-input>
+
+            @if (!isAdmin()) {
+            <app-input label="Base Currency" helperText="Account settlement currency. Cannot be changed.">
+                <input appInput type="text" [value]="baseCurrencyDisplay()" readonly aria-label="Base Currency" />
+            </app-input>
+            }
         </div>
 
         <form [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="profile-form">
