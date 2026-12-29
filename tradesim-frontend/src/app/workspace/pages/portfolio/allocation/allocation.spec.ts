@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Allocation } from './allocation';
 import { PortfolioService } from '../../../../services/portfolio/portfolio-service';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -60,5 +61,19 @@ describe('Allocation', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('should render empty state when allocation data is empty', () => {
+    expect(fixture.debugElement.query(By.css('app-pie-chart-container'))).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('No asset allocation data available yet.');
+  });
+
+  it('should render pie chart when allocation data is present', () => {
+    fixture.componentRef.setInput('data', [
+      { id: 'cash', label: 'Cash Balance', value: 5000, color: 'var(--success)' }
+    ]);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('app-pie-chart-container'))).toBeTruthy();
   });
 });

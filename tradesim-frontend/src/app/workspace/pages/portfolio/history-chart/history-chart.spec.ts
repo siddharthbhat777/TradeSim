@@ -64,4 +64,12 @@ describe('HistoryChart', () => {
     expect(component.baseCurrency()).toBe('USD');
     expect(component.data().length).toBe(2);
   });
+
+  it('should render empty state when there is no history data', () => {
+    fixture.componentRef.setInput('data', []);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('app-area-chart'))).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('No portfolio history available yet.');
+  });
 });

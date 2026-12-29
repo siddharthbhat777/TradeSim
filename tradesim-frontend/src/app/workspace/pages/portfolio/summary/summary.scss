@@ -18,6 +18,10 @@
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.2;
+
+  &--muted {
+    color: var(--text-muted);
+  }
 }
 
 .health-header {
@@ -46,6 +50,11 @@
   &--liquidation {
     background: color-mix(in srgb, var(--danger) 15%, transparent);
     color: var(--danger);
+  }
+
+  &--empty {
+    background: var(--surface-secondary);
+    color: var(--text-muted);
   }
 }
 

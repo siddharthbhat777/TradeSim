@@ -1,7 +1,8 @@
 export enum AuthStatus {
     Login = "LOGIN",
     Register = "REGISTER",
-    Reactivate = "REACTIVATE"
+    Reactivate = "REACTIVATE",
+    ForgotPassword = "FORGOT_PASSWORD"
 }
 
 export enum Role {

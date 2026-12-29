@@ -42,4 +42,38 @@ describe('Summary', () => {
   it('should calculate marginUsedPercent correctly', () => {
     expect(component.marginUsedPercent()).toBeCloseTo((2000 / 15000) * 100, 2);
   });
+
+  it('should render dashes when portfolio and risk have no activity yet', () => {
+    fixture.componentRef.setInput('portfolio', {
+      holdings: [],
+      totalCashValue: 0,
+      marginLoan: 0,
+      totalValue: 0,
+      totalInvested: 0,
+      totalUnrealizedPnl: 0,
+      totalRealizedPnl: 0,
+      totalPnl: 0,
+      equity: 0,
+      baseCurrency: 'INR'
+    });
+    fixture.componentRef.setInput('risk', {
+      equity: 0,
+      marginUsed: 0,
+      maintenanceMargin: 0,
+      unrealizedPnl: 0,
+      marginRatio: 0,
+      riskLevel: 'SAFE',
+      isUnderLiquidation: false
+    });
+    fixture.detectChanges();
+
+    expect(component.hasEquityData()).toBe(false);
+    expect(component.hasRealizedPnlData()).toBe(false);
+    expect(component.hasUnrealizedPnlData()).toBe(false);
+    expect(component.hasMarginData()).toBe(false);
+
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Used: --');
+    expect(text).toContain('Maint: --');
+  });
 });

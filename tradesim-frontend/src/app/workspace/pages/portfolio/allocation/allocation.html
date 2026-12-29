@@ -9,8 +9,12 @@
             <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
         </div>
     </div>
-    } @else {
+    } @else if (data().length > 0) {
     <app-pie-chart-container [data]="data()" [currency]="baseCurrency()" legendPosition="bottom" chartStyle="donut"
         [size]="240"></app-pie-chart-container>
+    } @else {
+    <div class="allocation-empty-state">
+        <span class="empty-state-text">No asset allocation data available yet.</span>
+    </div>
     }
 </app-card>

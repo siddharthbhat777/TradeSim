@@ -12,6 +12,9 @@ import { LoginRequest } from '../../../models/login-request';
 import { Country } from '../../../models/forex';
 
 const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#$%^&*]).{8,}$/;
+const RESTRICTED_OTP_DOMAINS = ['@demo.tradesim.app', '@agents.tradesim.bot'];
+const DEMO_FORGOT_PASSWORD_MESSAGE =
+  'Password reset via OTP is not available for demo accounts. Please register with a real email address to test OTP verification.';
 
 const passwordMatchValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
   const password = control.get('password');
@@ -36,10 +39,19 @@ export class Auth implements OnInit, OnDestroy {
   readonly isOtpSent = signal(false);
   readonly isProcessing = signal(false);
 
+  readonly isSendingForgotOtp = signal(false);
+  readonly isForgotOtpSent = signal(false);
+  readonly forgotOtpTimeRemaining = signal(0);
+  readonly isForgotOtpExpired = signal(true);
+  readonly forgotPasswordNotice = signal<string | null>(null);
+  private forgotOtpTimerSub?: Subscription;
+
   readonly showLoginPassword = signal(false);
   readonly showRegPassword = signal(false);
   readonly showRegConfirmPassword = signal(false);
   readonly showReactivatePassword = signal(false);
+  readonly showForgotPassword = signal(false);
+  readonly showForgotConfirmPassword = signal(false);
 
   readonly otpTimeRemaining = signal(0);
   readonly isOtpExpired = signal(true);
@@ -96,12 +108,20 @@ export class Auth implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.otpTimerSub?.unsubscribe();
+    this.forgotOtpTimerSub?.unsubscribe();
   }
 
   readonly loginForm = this.fb.group({
     usernameOrEmail: ['', Validators.required],
     password: ['', Validators.required]
   });
+
+  readonly forgotPasswordForm = this.fb.group({
+    email: ['', [Validators.required, Validators.email]],
+    otp: [{ value: '', disabled: true }, [Validators.required, Validators.minLength(6), Validators.maxLength(6), Validators.pattern('^[0-9]*$')]],
+    password: ['', [Validators.required, Validators.pattern(PASSWORD_REGEX)]],
+    confirmPassword: ['', Validators.required]
+  }, { validators: passwordMatchValidator });
 
   loginSubmit() {
     if (this.loginForm.invalid) {
@@ -125,6 +145,123 @@ export class Auth implements OnInit, OnDestroy {
         } else {
           this.toast.danger(error.error?.message || 'Invalid credentials. Please try again.');
         }
+      }
+    });
+  }
+
+  openForgotPassword() {
+    const prefilled = this.loginForm.controls.usernameOrEmail.value.trim();
+    this.switchMode(AuthStatus.ForgotPassword);
+    if (prefilled.includes('@')) {
+      this.forgotPasswordForm.controls.email.setValue(prefilled);
+    }
+  }
+
+  onForgotEmailInput() {
+    this.forgotPasswordNotice.set(null);
+    if (this.isForgotOtpSent()) {
+      this.forgotOtpTimerSub?.unsubscribe();
+      this.isForgotOtpSent.set(false);
+      this.isForgotOtpExpired.set(true);
+      this.forgotOtpTimeRemaining.set(0);
+      this.forgotPasswordForm.controls.otp.setValue('');
+      this.forgotPasswordForm.controls.otp.disable();
+    }
+  }
+
+  onForgotOtpInput(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const sanitized = input.value.replace(/[^0-9]/g, '');
+    if (input.value !== sanitized) {
+      input.value = sanitized;
+      this.forgotPasswordForm.controls.otp.setValue(sanitized);
+    }
+  }
+
+  sendForgotPasswordOtp() {
+    const emailControl = this.forgotPasswordForm.controls.email;
+    if (emailControl.invalid) {
+      emailControl.markAsTouched();
+      return;
+    }
+
+    const email = emailControl.value.trim();
+    this.forgotPasswordNotice.set(null);
+
+    if (this.isRestrictedDemoEmail(email)) {
+      this.forgotPasswordNotice.set(DEMO_FORGOT_PASSWORD_MESSAGE);
+      this.toast.danger(DEMO_FORGOT_PASSWORD_MESSAGE);
+      return;
+    }
+
+    this.isSendingForgotOtp.set(true);
+    this.authService.requestOtp({ email, purpose: OtpPurpose.FORGOT_PASSWORD }).subscribe({
+      next: () => {
+        this.isSendingForgotOtp.set(false);
+        this.isForgotOtpSent.set(true);
+        this.forgotPasswordForm.controls.otp.enable();
+        this.startForgotOtpTimer();
+        this.toast.success('Verification code sent to your email.');
+      },
+      error: (error) => {
+        this.isSendingForgotOtp.set(false);
+        const message = error instanceof HttpErrorResponse
+          ? error.error?.message || 'Failed to send verification code.'
+          : 'Failed to send verification code.';
+        this.forgotPasswordNotice.set(message);
+        this.toast.danger(message);
+      }
+    });
+  }
+
+  startForgotOtpTimer() {
+    this.forgotOtpTimerSub?.unsubscribe();
+    this.isForgotOtpExpired.set(false);
+    this.forgotOtpTimeRemaining.set(120);
+
+    const endTime = Date.now() + 120000;
+
+    this.forgotOtpTimerSub = timer(0, 1000).subscribe(() => {
+      const remaining = Math.max(0, Math.round((endTime - Date.now()) / 1000));
+      this.forgotOtpTimeRemaining.set(remaining);
+
+      if (remaining <= 0) {
+        this.isForgotOtpExpired.set(true);
+        this.forgotOtpTimerSub?.unsubscribe();
+      }
+    });
+  }
+
+  forgotPasswordSubmit() {
+    if (this.forgotPasswordForm.invalid || this.forgotPasswordForm.controls.otp.disabled || this.isForgotOtpExpired()) {
+      this.forgotPasswordForm.markAllAsTouched();
+      return;
+    }
+
+    const { email, otp, password } = this.forgotPasswordForm.getRawValue();
+    const trimmedEmail = email.trim();
+
+    this.forgotPasswordNotice.set(null);
+    this.isProcessing.set(true);
+
+    this.authService.resetPassword({
+      email: trimmedEmail,
+      otp,
+      newPassword: password
+    }).subscribe({
+      next: () => {
+        this.isProcessing.set(false);
+        this.toast.success('Password reset successfully. Please log in.');
+        this.switchMode(AuthStatus.Login);
+        this.loginForm.controls.usernameOrEmail.setValue(trimmedEmail);
+      },
+      error: (error) => {
+        this.isProcessing.set(false);
+        const message = error instanceof HttpErrorResponse
+          ? error.error?.message || 'Failed to reset password.'
+          : 'Failed to reset password.';
+        this.forgotPasswordNotice.set(message);
+        this.toast.danger(message);
       }
     });
   }
@@ -479,6 +616,7 @@ export class Auth implements OnInit, OnDestroy {
     this.currentAuthStatus.set(mode);
     this.loginForm.reset();
     this.resetRegisterState();
+    this.resetForgotPasswordState();
   }
 
   resetRegisterState() {
@@ -501,10 +639,29 @@ export class Auth implements OnInit, OnDestroy {
     this.showRegConfirmPassword.set(false);
   }
 
+  resetForgotPasswordState() {
+    this.forgotPasswordForm.reset();
+    this.isForgotOtpSent.set(false);
+    this.isSendingForgotOtp.set(false);
+    this.forgotPasswordForm.controls.otp.disable();
+    this.forgotOtpTimerSub?.unsubscribe();
+    this.isForgotOtpExpired.set(true);
+    this.forgotOtpTimeRemaining.set(0);
+    this.forgotPasswordNotice.set(null);
+    this.showForgotPassword.set(false);
+    this.showForgotConfirmPassword.set(false);
+  }
+
   closeAuth() {
     this.resetRegisterState();
+    this.resetForgotPasswordState();
     this.showLoginPassword.set(false);
     this.showReactivatePassword.set(false);
     this.showAuth.emit();
+  }
+
+  private isRestrictedDemoEmail(email: string): boolean {
+    const normalized = email.trim().toLowerCase();
+    return RESTRICTED_OTP_DOMAINS.some(domain => normalized.endsWith(domain));
   }
 }

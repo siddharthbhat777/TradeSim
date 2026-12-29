@@ -2,7 +2,7 @@
     <div class="auth-backdrop" (click)="closeAuth()"></div>
 
     <div class="auth-modal">
-        <button class="close-btn" (click)="closeAuth()" aria-label="Close">
+        <button type="button" class="close-btn" (click)="closeAuth()" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
                 <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -26,7 +26,12 @@
             </div>
             <div class="input-group"
                 [class.has-error]="loginForm.controls.password.invalid && loginForm.controls.password.touched">
-                <label for="loginPassword">Password</label>
+                <div class="label-row">
+                    <label for="loginPassword">Password</label>
+                    <button type="button" class="link-btn link-btn--sm" (click)="openForgotPassword()">
+                        Forgot password?
+                    </button>
+                </div>
                 <div class="password-wrapper">
                     <input id="loginPassword" [type]="showLoginPassword() ? 'text' : 'password'" placeholder="••••••••"
                         formControlName="password">
@@ -60,8 +65,148 @@
             </button>
         </form>
         <div class="auth-footer">
-            <p>New to TradeSim? <button class="link-btn" (click)="switchMode(authStatus.Register)">Create an
-                    account</button></p>
+            <p>New to TradeSim? <button type="button" class="link-btn" (click)="switchMode(authStatus.Register)">Create
+                    an account</button></p>
+        </div>
+        }
+
+        @else if(currentAuthStatus() === authStatus.ForgotPassword) {
+        <div class="auth-header">
+            <h2>Reset Password</h2>
+            <p>Enter your registered email to receive a 6-digit verification code</p>
+        </div>
+
+        @if (forgotPasswordNotice(); as notice) {
+        <div class="auth-notice" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span>{{ notice }}</span>
+        </div>
+        }
+
+        <form [formGroup]="forgotPasswordForm" (ngSubmit)="forgotPasswordSubmit()" class="auth-form">
+            <div class="input-group"
+                [class.has-error]="forgotPasswordForm.controls.email.invalid && forgotPasswordForm.controls.email.touched">
+                <label for="forgotEmail">Email Address</label>
+                <div class="verify-row">
+                    <input id="forgotEmail" type="email" placeholder="name@company.com" formControlName="email"
+                        (input)="onForgotEmailInput()">
+                    <button type="button" class="btn-secondary verify-btn"
+                        [disabled]="isSendingForgotOtp() || (isForgotOtpSent() && !isForgotOtpExpired())"
+                        (click)="sendForgotPasswordOtp()">
+                        {{ isSendingForgotOtp() ? 'Sending...' : (isForgotOtpSent() ? 'Resend' : 'Send OTP') }}
+                    </button>
+                </div>
+                @if (forgotPasswordForm.controls.email.invalid && forgotPasswordForm.controls.email.touched) {
+                <span class="error-text">Valid email address is required.</span>
+                }
+            </div>
+
+            @if (isForgotOtpSent()) {
+            <div class="input-group"
+                [class.has-error]="forgotPasswordForm.controls.otp.invalid && forgotPasswordForm.controls.otp.touched">
+                <label for="forgotOtp">Verification Code (OTP)</label>
+                <input id="forgotOtp" type="text" inputmode="numeric" placeholder="6-digit code" maxlength="6"
+                    formControlName="otp" (input)="onForgotOtpInput($event)">
+
+                @if (!isForgotOtpExpired()) {
+                <div class="otp-timer-container">
+                    <div class="otp-progress-bar">
+                        <div class="otp-progress-fill" [style.width.%]="(forgotOtpTimeRemaining() / 120) * 100"></div>
+                    </div>
+                    <span class="otp-time-text">Code expires in {{ formatTime(forgotOtpTimeRemaining()) }}</span>
+                </div>
+                } @else {
+                <span class="otp-expired-text">Verification code expired. Please request a new one.</span>
+                }
+
+                @if (forgotPasswordForm.controls.otp.invalid && forgotPasswordForm.controls.otp.touched) {
+                <span class="error-text">Valid 6-digit numeric OTP is required.</span>
+                }
+            </div>
+
+            <div class="input-group"
+                [class.has-error]="forgotPasswordForm.controls.password.invalid && forgotPasswordForm.controls.password.touched">
+                <label for="forgotNewPassword">New Password</label>
+                <div class="password-wrapper">
+                    <input id="forgotNewPassword" [type]="showForgotPassword() ? 'text' : 'password'"
+                        placeholder="Min 8 chars, 1 uppercase, 1 special" formControlName="password">
+                    <button type="button" class="toggle-password-btn" (click)="showForgotPassword.update(v => !v)"
+                        tabindex="-1" aria-label="Toggle new password visibility">
+                        @if (showForgotPassword()) {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                        } @else {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                            <line x1="2" y1="2" x2="22" y2="22" />
+                        </svg>
+                        }
+                    </button>
+                </div>
+                @if (forgotPasswordForm.controls.password.touched) {
+                @if (forgotPasswordForm.controls.password.errors?.['required']) {
+                <span class="error-text">New password is required.</span>
+                } @else if (forgotPasswordForm.controls.password.errors?.['pattern']) {
+                <span class="error-text">Must be 8+ chars with 1 uppercase, 1 number, and 1 special character
+                    (!@#$%^&*).</span>
+                }
+                }
+            </div>
+
+            <div class="input-group"
+                [class.has-error]="(forgotPasswordForm.controls.confirmPassword.invalid || forgotPasswordForm.hasError('passwordMismatch')) && forgotPasswordForm.controls.confirmPassword.touched">
+                <label for="forgotConfirmPassword">Confirm New Password</label>
+                <div class="password-wrapper">
+                    <input id="forgotConfirmPassword" [type]="showForgotConfirmPassword() ? 'text' : 'password'"
+                        placeholder="••••••••" formControlName="confirmPassword">
+                    <button type="button" class="toggle-password-btn"
+                        (click)="showForgotConfirmPassword.update(v => !v)" tabindex="-1"
+                        aria-label="Toggle confirm password visibility">
+                        @if (showForgotConfirmPassword()) {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                        } @else {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                            <line x1="2" y1="2" x2="22" y2="22" />
+                        </svg>
+                        }
+                    </button>
+                </div>
+                @if (forgotPasswordForm.controls.confirmPassword.touched) {
+                @if (forgotPasswordForm.controls.confirmPassword.errors?.['required']) {
+                <span class="error-text">Confirmation is required.</span>
+                } @else if (forgotPasswordForm.hasError('passwordMismatch')) {
+                <span class="error-text">Passwords do not match.</span>
+                }
+                }
+            </div>
+
+            <button type="submit" class="btn-primary mt-4"
+                [disabled]="isProcessing() || forgotPasswordForm.invalid || forgotPasswordForm.controls.otp.disabled || isForgotOtpExpired()">
+                {{ isProcessing() ? 'Resetting Password...' : 'Reset Password' }}
+            </button>
+            }
+        </form>
+        <div class="auth-footer">
+            <button type="button" class="link-btn" (click)="switchMode(authStatus.Login)">← Back to Login</button>
         </div>
         }
 
@@ -326,8 +471,9 @@
             </button>
         </form>
         <div class="auth-footer">
-            <p>Already have an account? <button class="link-btn" (click)="switchMode(authStatus.Login)">Log In</button>
-            </p>
+            <p>Already have an account? <button type="button" class="link-btn"
+                    (click)="switchMode(authStatus.Login)">Log
+                    In</button></p>
         </div>
         }
 
@@ -377,7 +523,7 @@
             </button>
         </form>
         <div class="auth-footer">
-            <button class="link-btn" (click)="switchMode(authStatus.Login)">← Back to Login</button>
+            <button type="button" class="link-btn" (click)="switchMode(authStatus.Login)">← Back to Login</button>
         </div>
         }
     </div>

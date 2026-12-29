@@ -3,8 +3,10 @@
         <span class="summary-label">Total Equity</span>
         @if (isLoading()) {
         <app-skeleton shape="rect" width="70%" height="36px" rounded="8px"></app-skeleton>
-        } @else {
+        } @else if (hasEquityData()) {
         <h2 class="summary-value">{{ portfolio()?.equity || 0 | formatCurrency:baseCurrency():'currency':2 }}</h2>
+        } @else {
+        <h2 class="summary-value summary-value--muted">--</h2>
         }
     </app-card>
 
@@ -12,11 +14,13 @@
         <span class="summary-label">Realized P&L</span>
         @if (isLoading()) {
         <app-skeleton shape="rect" width="60%" height="36px" rounded="8px"></app-skeleton>
-        } @else {
+        } @else if (hasRealizedPnlData()) {
         <div class="summary-value">
             <app-price-indicator [value]="portfolio()?.totalRealizedPnl || 0" [currency]="baseCurrency()"
                 [showPercentage]="false" [valueDecimals]="2"></app-price-indicator>
         </div>
+        } @else {
+        <div class="summary-value summary-value--muted">--</div>
         }
     </app-card>
 
@@ -24,11 +28,13 @@
         <span class="summary-label">Unrealized P&L</span>
         @if (isLoading()) {
         <app-skeleton shape="rect" width="60%" height="36px" rounded="8px"></app-skeleton>
-        } @else {
+        } @else if (hasUnrealizedPnlData()) {
         <div class="summary-value">
             <app-price-indicator [value]="portfolio()?.totalUnrealizedPnl || 0" [currency]="baseCurrency()"
                 [showPercentage]="false" [valueDecimals]="2"></app-price-indicator>
         </div>
+        } @else {
+        <div class="summary-value summary-value--muted">--</div>
         }
     </app-card>
 
@@ -43,7 +49,7 @@
             <app-skeleton shape="text" width="84px" height="12px"></app-skeleton>
             <app-skeleton shape="text" width="84px" height="12px"></app-skeleton>
         </div>
-        } @else {
+        } @else if (hasMarginData()) {
         <div class="health-header">
             <span class="summary-label">Margin Health</span>
             <span class="health-status" [class]="'health-status--' + (risk()?.riskLevel | lowercase)">{{
@@ -56,6 +62,18 @@
         <div class="health-footer">
             <span>Used: {{ risk()?.marginUsed || 0 | formatCurrency:baseCurrency():'currency':0 }}</span>
             <span>Maint: {{ risk()?.maintenanceMargin || 0 | formatCurrency:baseCurrency():'currency':0 }}</span>
+        </div>
+        } @else {
+        <div class="health-header">
+            <span class="summary-label">Margin Health</span>
+            <span class="health-status health-status--empty">--</span>
+        </div>
+        <div class="health-bar-container">
+            <div class="health-bar" [style.width.%]="0"></div>
+        </div>
+        <div class="health-footer">
+            <span>Used: --</span>
+            <span>Maint: --</span>
         </div>
         }
     </app-card>

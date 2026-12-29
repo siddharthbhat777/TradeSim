@@ -21,6 +21,39 @@ export class Summary {
   readonly isLoading = input<boolean>(false);
   readonly isRiskLoading = input<boolean>(false);
 
+  readonly hasEquityData = computed(() => {
+    const p = this.portfolio();
+    if (!p) return false;
+    return (p.equity ?? 0) !== 0
+      || (p.totalCashValue ?? 0) > 0
+      || (p.totalValue ?? 0) > 0
+      || (p.holdings?.length ?? 0) > 0
+      || (p.marginLoan ?? 0) > 0;
+  });
+
+  readonly hasRealizedPnlData = computed(() => {
+    const p = this.portfolio();
+    if (!p) return false;
+    return (p.totalRealizedPnl ?? 0) !== 0
+      || (p.holdings?.length ?? 0) > 0
+      || (p.totalInvested ?? 0) > 0;
+  });
+
+  readonly hasUnrealizedPnlData = computed(() => {
+    const p = this.portfolio();
+    if (!p) return false;
+    return (p.totalUnrealizedPnl ?? 0) !== 0
+      || (p.holdings?.length ?? 0) > 0;
+  });
+
+  readonly hasMarginData = computed(() => {
+    const r = this.risk();
+    if (!r) return false;
+    return (r.equity ?? 0) > 0
+      || (r.marginUsed ?? 0) > 0
+      || (r.maintenanceMargin ?? 0) > 0;
+  });
+
   readonly marginUsedPercent = computed(() => {
     const currentRisk = this.risk();
     if (!currentRisk || currentRisk.equity === 0) return 0;
