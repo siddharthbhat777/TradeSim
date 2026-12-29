@@ -39,6 +39,11 @@
     justify-content: center;
     pointer-events: none;
 
+    button,
+    a {
+      pointer-events: auto;
+    }
+
     svg {
       width: 18px;
       height: 18px;

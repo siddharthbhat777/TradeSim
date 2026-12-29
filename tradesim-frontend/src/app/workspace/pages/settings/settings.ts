@@ -85,6 +85,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
   readonly profile = signal<UserProfile | null>(null);
   readonly baseCurrency = signal('INR');
   readonly isLoading = signal(true);
+  readonly usernameCopied = signal(false);
 
   readonly settingsLock = signal<SettingsLockStatusResponse | null>(null);
   readonly isDemoModeActive = computed(() => this.settingsLock()?.demoModeActive ?? false);
@@ -116,6 +117,14 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
   readonly isResettingPassword = signal(false);
   readonly forgotOtpActive = signal(false);
   readonly forgotSecondsRemaining = signal(120);
+
+  readonly showCurrentPassword = signal(false);
+  readonly showNewPassword = signal(false);
+  readonly showConfirmPassword = signal(false);
+  readonly showForgotNewPassword = signal(false);
+  readonly showForgotConfirmPassword = signal(false);
+  readonly showBalancePassword = signal(false);
+  readonly showDeactivatePassword = signal(false);
 
   readonly showDeactivateModal = signal(false);
   readonly isDeactivating = signal(false);
@@ -197,6 +206,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
   private forgotTimer?: Subscription;
   private unlockOtpTimer?: Subscription;
   private unlockWindowTimer?: Subscription;
+  private copyResetTimer?: ReturnType<typeof setTimeout>;
   private hasInteractedWithTheme = false;
 
   hasUnsavedChanges(): boolean {
@@ -253,6 +263,27 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
     this.forgotTimer?.unsubscribe();
     this.unlockOtpTimer?.unsubscribe();
     this.unlockWindowTimer?.unsubscribe();
+    if (this.copyResetTimer) {
+      clearTimeout(this.copyResetTimer);
+    }
+  }
+
+  copyUsername(): void {
+    const username = this.profile()?.username;
+    if (!username || !navigator.clipboard) {
+      return;
+    }
+
+    navigator.clipboard.writeText(username).then(() => {
+      this.usernameCopied.set(true);
+      this.toast.success('Username copied to clipboard.');
+      if (this.copyResetTimer) {
+        clearTimeout(this.copyResetTimer);
+      }
+      this.copyResetTimer = setTimeout(() => this.usernameCopied.set(false), 2000);
+    }).catch(() => {
+      this.toast.danger('Failed to copy username.');
+    });
   }
 
   refreshSettingsLockStatus(): void {
@@ -474,11 +505,13 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
 
   openBalanceModal(): void {
     this.balanceForm.reset();
+    this.showBalancePassword.set(false);
     this.showBalanceModal.set(true);
   }
 
   closeBalanceModal(): void {
     this.balanceForm.reset();
+    this.showBalancePassword.set(false);
     this.showBalanceModal.set(false);
   }
 
@@ -509,6 +542,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
     }
     this.securityMode.set('forgot');
     this.standardPasswordForm.reset();
+    this.resetPasswordVisibility();
   }
 
   returnToStandardPassword(): void {
@@ -516,6 +550,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
     this.forgotOtpActive.set(false);
     this.forgotSecondsRemaining.set(120);
     this.forgotPasswordForm.reset();
+    this.resetPasswordVisibility();
     this.securityMode.set('standard');
   }
 
@@ -533,6 +568,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
     this.userService.changePassword(this.standardPasswordForm.getRawValue()).subscribe({
       next: () => {
         this.standardPasswordForm.reset();
+        this.resetPasswordVisibility();
         this.isChangingPassword.set(false);
         this.toast.success('Password updated successfully.');
       },
@@ -599,6 +635,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
         this.forgotTimer?.unsubscribe();
         this.forgotOtpActive.set(false);
         this.forgotPasswordForm.reset();
+        this.resetPasswordVisibility();
         this.isResettingPassword.set(false);
         this.toast.success('Password reset successfully.');
         this.securityMode.set('standard');
@@ -624,6 +661,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
       isBlocking: true,
       onPrimary: () => {
         this.deactivateForm.reset();
+        this.showDeactivatePassword.set(false);
         this.showDeactivateModal.set(true);
       }
     });
@@ -631,6 +669,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
 
   closeDeactivateModal(): void {
     this.deactivateForm.reset();
+    this.showDeactivatePassword.set(false);
     this.showDeactivateModal.set(false);
   }
 
@@ -666,6 +705,14 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
     control.setErrors(Object.keys(errors).length ? errors : null);
   }
 
+  private resetPasswordVisibility(): void {
+    this.showCurrentPassword.set(false);
+    this.showNewPassword.set(false);
+    this.showConfirmPassword.set(false);
+    this.showForgotNewPassword.set(false);
+    this.showForgotConfirmPassword.set(false);
+  }
+
   private applyLockStatus(status: SettingsLockStatusResponse | null): void {
     this.settingsLock.set(status);
     this.unlockWindowTimer?.unsubscribe();
@@ -691,6 +738,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
         this.closeDeactivateModal();
       }
 
+      this.resetPasswordVisibility();
       this.profileForm.disable({ emitEvent: false });
       this.emailForm.disable({ emitEvent: false });
       this.standardPasswordForm.disable({ emitEvent: false });
@@ -789,6 +837,7 @@ export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
         this.forgotTimer?.unsubscribe();
         this.forgotOtpActive.set(false);
         this.forgotPasswordForm.reset();
+        this.resetPasswordVisibility();
         this.toast.warning('OTP expired. Request a new code.');
         return;
       }

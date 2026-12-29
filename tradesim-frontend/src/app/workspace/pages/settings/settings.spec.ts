@@ -132,6 +132,11 @@ describe('Settings', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: vi.fn().mockResolvedValue(undefined)
+      }
+    });
     currentUserSignal.set({ role: 'USER', username: 'john' });
     mockUserService.getProfile.mockReturnValue(of(mockProfile));
     mockUserService.getSettingsLockStatus.mockReturnValue(of(unlockedDemoOffStatus));
@@ -180,6 +185,36 @@ describe('Settings', () => {
     expect(component.profile()).toEqual(mockProfile);
     expect(component.baseCurrency()).toBe('INR');
     expect(mockThemeService.setTheme).toHaveBeenCalledWith('SYSTEM');
+  });
+
+  it('should display read-only username and copy it to clipboard', async () => {
+    fixture.detectChanges();
+
+    const usernameInput = fixture.nativeElement.querySelector('input[aria-label="Username"]') as HTMLInputElement;
+    expect(usernameInput).not.toBeNull();
+    expect(usernameInput.value).toBe('john');
+    expect(usernameInput.readOnly).toBe(true);
+
+    component.copyUsername();
+    await Promise.resolve();
+
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('john');
+    expect(component.usernameCopied()).toBe(true);
+    expect(mockToastService.success).toHaveBeenCalledWith('Username copied to clipboard.');
+  });
+
+  it('should toggle password visibility on standard password fields and reset on mode switch', () => {
+    fixture.detectChanges();
+
+    const currentInput = fixture.nativeElement.querySelector('input[formControlName="currentPassword"]') as HTMLInputElement;
+    expect(currentInput.type).toBe('password');
+
+    component.showCurrentPassword.set(true);
+    fixture.detectChanges();
+    expect(currentInput.type).toBe('text');
+
+    component.openForgotPassword();
+    expect(component.showCurrentPassword()).toBe(false);
   });
 
   it('should render simulation controls for admin user', () => {

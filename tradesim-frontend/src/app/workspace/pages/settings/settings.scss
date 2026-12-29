@@ -92,7 +92,64 @@
   font-weight: 650;
 }
 
-.profile-form,
+.username-section {
+  margin-top: 1.5rem;
+}
+
+.username-input {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.input-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -4px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--text-primary);
+    background: var(--surface-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &--copied {
+    color: var(--success);
+
+    &:hover:not(:disabled) {
+      color: var(--success);
+    }
+  }
+}
+
+.profile-form {
+  margin-top: 1.25rem;
+}
+
 .form-stack {
   margin-top: 2rem;
 }
