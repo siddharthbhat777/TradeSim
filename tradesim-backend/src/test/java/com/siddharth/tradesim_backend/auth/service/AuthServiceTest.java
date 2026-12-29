@@ -1,5 +1,6 @@
-package com.siddharth.tradesim_backend.auth;
+package com.siddharth.tradesim_backend.auth.service;
 
+import com.siddharth.tradesim_backend.auth.AuthException;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
 import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
 import com.siddharth.tradesim_backend.auth.enums.Role;
@@ -7,10 +8,6 @@ import com.siddharth.tradesim_backend.auth.model.User;
 import com.siddharth.tradesim_backend.auth.model.dto.*;
 import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.repository.RefreshTokenRepository;
-import com.siddharth.tradesim_backend.auth.service.AuthService;
-import com.siddharth.tradesim_backend.auth.service.JwtService;
-import com.siddharth.tradesim_backend.auth.service.OtpService;
-import com.siddharth.tradesim_backend.auth.service.RefreshTokenService;
 import com.siddharth.tradesim_backend.forex.model.SupportedCurrency;
 import com.siddharth.tradesim_backend.forex.repository.SupportedCurrencyRepository;
 import com.siddharth.tradesim_backend.order.enums.OrderStatus;
@@ -18,7 +15,7 @@ import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
 import com.siddharth.tradesim_backend.trading_account.TradingAccountService;
-import com.siddharth.tradesim_backend.user.DemoSettingsLockService;
+import com.siddharth.tradesim_backend.user.service.DemoSettingsLockService;
 import com.siddharth.tradesim_backend.user.UserException;
 import com.siddharth.tradesim_backend.wallet.WalletService;
 import org.junit.jupiter.api.BeforeEach;

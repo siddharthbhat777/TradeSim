@@ -1,4 +1,4 @@
-package com.siddharth.tradesim_backend.user;
+package com.siddharth.tradesim_backend.user.service;
 
 import com.siddharth.tradesim_backend.auth.AuthException;
 import com.siddharth.tradesim_backend.auth.enums.AccountStatus;
@@ -17,6 +17,7 @@ import com.siddharth.tradesim_backend.order.enums.OrderStatus;
 import com.siddharth.tradesim_backend.order.model.Order;
 import com.siddharth.tradesim_backend.order.repository.OrderRepository;
 import com.siddharth.tradesim_backend.order.service.OrderLifecycleService;
+import com.siddharth.tradesim_backend.user.UserException;
 import com.siddharth.tradesim_backend.user.dto.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;

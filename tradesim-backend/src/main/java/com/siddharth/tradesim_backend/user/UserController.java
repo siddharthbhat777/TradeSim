@@ -2,6 +2,8 @@ package com.siddharth.tradesim_backend.user;
 
 import com.siddharth.tradesim_backend.auth.model.UserPrincipal;
 import com.siddharth.tradesim_backend.user.dto.*;
+import com.siddharth.tradesim_backend.user.service.DemoSettingsLockService;
+import com.siddharth.tradesim_backend.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

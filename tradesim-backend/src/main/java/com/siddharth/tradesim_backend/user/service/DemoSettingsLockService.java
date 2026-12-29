@@ -1,4 +1,4 @@
-package com.siddharth.tradesim_backend.user;
+package com.siddharth.tradesim_backend.user.service;
 
 import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
 import com.siddharth.tradesim_backend.auth.model.User;
@@ -6,6 +6,7 @@ import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.service.OtpService;
 import com.siddharth.tradesim_backend.bot.model.BotSimulationConfig;
 import com.siddharth.tradesim_backend.bot.repository.BotSimulationConfigRepository;
+import com.siddharth.tradesim_backend.user.UserException;
 import com.siddharth.tradesim_backend.user.dto.SettingsLockStatusResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,8 +40,7 @@ public class DemoSettingsLockService {
 
     @Transactional(readOnly = true)
     public SettingsLockStatusResponse getStatus(UUID userId) {
-        boolean demoModeActive = isDemoModeActive();
-        if (!demoModeActive) {
+        if (!isLockApplicableToUser(userId)) {
             return new SettingsLockStatusResponse(false, true, null, 0L);
         }
 
@@ -57,7 +57,7 @@ public class DemoSettingsLockService {
 
     @Transactional(readOnly = true)
     public void assertSettingsUnlocked(UUID userId) {
-        if (!isDemoModeActive()) {
+        if (!isLockApplicableToUser(userId)) {
             return;
         }
 
@@ -65,7 +65,7 @@ public class DemoSettingsLockService {
         Instant unlockedUntil = unlockedUntilByUser.get(userId);
         if (unlockedUntil == null || !unlockedUntil.isAfter(now)) {
             unlockedUntilByUser.remove(userId);
-            throw UserException.forbidden("Settings are locked in Demo Mode. Verify via email OTP to unlock editing.");
+            throw UserException.forbidden("Settings are locked for demo accounts in Demo Mode. Register with a real email address to edit account settings.");
         }
     }
 
@@ -78,6 +78,10 @@ public class DemoSettingsLockService {
         User user = authRepository.findById(userId)
                 .orElseThrow(() -> UserException.notFound("User not found"));
 
+        if (!OtpService.isDemoEmail(user.getEmail())) {
+            throw UserException.conflict("Account settings are already unlocked for this account.");
+        }
+
         otpService.generateAndSendOtp(user.getEmail(), OtpPurpose.UNLOCK_SETTINGS);
     }
 
@@ -89,6 +93,10 @@ public class DemoSettingsLockService {
 
         User user = authRepository.findById(userId)
                 .orElseThrow(() -> UserException.notFound("User not found"));
+
+        if (!OtpService.isDemoEmail(user.getEmail())) {
+            return new SettingsLockStatusResponse(false, true, null, 0L);
+        }
 
         otpService.verifyOtp(user.getEmail(), otp, OtpPurpose.UNLOCK_SETTINGS);
 
@@ -104,5 +112,14 @@ public class DemoSettingsLockService {
     public SettingsLockStatusResponse lockSettings(UUID userId) {
         unlockedUntilByUser.remove(userId);
         return getStatus(userId);
+    }
+
+    private boolean isLockApplicableToUser(UUID userId) {
+        if (!isDemoModeActive()) {
+            return false;
+        }
+        return authRepository.findById(userId)
+                .map(user -> OtpService.isDemoEmail(user.getEmail()))
+                .orElse(false);
     }
 }

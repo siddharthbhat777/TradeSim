@@ -1,4 +1,4 @@
-package com.siddharth.tradesim_backend.user;
+package com.siddharth.tradesim_backend.user.service;
 
 import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
 import com.siddharth.tradesim_backend.auth.model.User;
@@ -6,6 +6,7 @@ import com.siddharth.tradesim_backend.auth.repository.AuthRepository;
 import com.siddharth.tradesim_backend.auth.service.OtpService;
 import com.siddharth.tradesim_backend.bot.model.BotSimulationConfig;
 import com.siddharth.tradesim_backend.bot.repository.BotSimulationConfigRepository;
+import com.siddharth.tradesim_backend.user.UserException;
 import com.siddharth.tradesim_backend.user.dto.SettingsLockStatusResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,9 +61,29 @@ class DemoSettingsLockServiceTest {
     }
 
     @Test
-    void shouldReturnLockedStatusAndThrowOnAssertWhenDemoModeIsActive() {
+    void shouldKeepNonDemoUserUnlockedEvenWhenDemoModeIsActive() {
         UUID userId = UUID.randomUUID();
+        User realUser = User.builder().id(userId).email("sid@test.com").build();
         mockDemoMode(true);
+        when(authRepository.findById(userId)).thenReturn(Optional.of(realUser));
+
+        SettingsLockStatusResponse status = service.getStatus(userId);
+
+        assertFalse(status.demoModeActive());
+        assertTrue(status.unlocked());
+        assertDoesNotThrow(() -> service.assertSettingsUnlocked(userId));
+
+        UserException ex = assertThrows(UserException.class, () -> service.requestUnlockOtp(userId));
+        assertEquals("USER_CONFLICT", ex.getErrorCode());
+        verifyNoInteractions(otpService);
+    }
+
+    @Test
+    void shouldReturnLockedStatusAndThrowOnAssertForDemoAccountWhenDemoModeIsActive() {
+        UUID userId = UUID.randomUUID();
+        User demoUser = User.builder().id(userId).email("trader1@demo.tradesim.app").build();
+        mockDemoMode(true);
+        when(authRepository.findById(userId)).thenReturn(Optional.of(demoUser));
         when(clock.instant()).thenReturn(baseTime);
 
         SettingsLockStatusResponse status = service.getStatus(userId);
@@ -76,15 +97,15 @@ class DemoSettingsLockServiceTest {
     }
 
     @Test
-    void shouldSendUnlockOtpWhenDemoModeIsActive() {
+    void shouldDelegateUnlockOtpToOtpServiceForDemoAccountWhenDemoModeIsActive() {
         UUID userId = UUID.randomUUID();
-        User user = User.builder().id(userId).email("sid@test.com").build();
+        User demoUser = User.builder().id(userId).email("trader1@demo.tradesim.app").build();
         mockDemoMode(true);
-        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.findById(userId)).thenReturn(Optional.of(demoUser));
 
         service.requestUnlockOtp(userId);
 
-        verify(otpService).generateAndSendOtp("sid@test.com", OtpPurpose.UNLOCK_SETTINGS);
+        verify(otpService).generateAndSendOtp("trader1@demo.tradesim.app", OtpPurpose.UNLOCK_SETTINGS);
     }
 
     @Test
@@ -98,16 +119,16 @@ class DemoSettingsLockServiceTest {
     }
 
     @Test
-    void shouldUnlockForTenMinutesExpireAutomaticallyAndAllowManualRelock() {
+    void shouldUnlockForTenMinutesExpireAutomaticallyAndAllowManualRelockForDemoAccount() {
         UUID userId = UUID.randomUUID();
-        User user = User.builder().id(userId).email("sid@test.com").build();
+        User demoUser = User.builder().id(userId).email("trader1@demo.tradesim.app").build();
         mockDemoMode(true);
-        when(authRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(authRepository.findById(userId)).thenReturn(Optional.of(demoUser));
         when(clock.instant()).thenReturn(baseTime);
 
         SettingsLockStatusResponse unlocked = service.unlockSettings(userId, "123456");
 
-        verify(otpService).verifyOtp("sid@test.com", "123456", OtpPurpose.UNLOCK_SETTINGS);
+        verify(otpService).verifyOtp("trader1@demo.tradesim.app", "123456", OtpPurpose.UNLOCK_SETTINGS);
         assertTrue(unlocked.demoModeActive());
         assertTrue(unlocked.unlocked());
         assertEquals(600L, unlocked.remainingSeconds());

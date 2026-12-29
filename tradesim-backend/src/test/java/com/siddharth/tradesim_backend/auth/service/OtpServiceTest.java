@@ -1,10 +1,9 @@
-package com.siddharth.tradesim_backend.auth;
+package com.siddharth.tradesim_backend.auth.service;
 
+import com.siddharth.tradesim_backend.auth.AuthException;
 import com.siddharth.tradesim_backend.auth.enums.OtpPurpose;
 import com.siddharth.tradesim_backend.auth.model.OtpToken;
 import com.siddharth.tradesim_backend.auth.repository.OtpTokenRepository;
-import com.siddharth.tradesim_backend.auth.service.EmailService;
-import com.siddharth.tradesim_backend.auth.service.OtpService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +38,30 @@ class OtpServiceTest {
     @BeforeEach
     void setUp() {
         otpService = new OtpService(otpTokenRepository, passwordEncoder, emailService);
+    }
+
+    @Test
+    void shouldRejectOtpGenerationAndVerificationForDemoAndBotEmails() {
+        AuthException demoSendEx = assertThrows(
+                AuthException.class,
+                () -> otpService.generateAndSendOtp("trader1@demo.tradesim.app", OtpPurpose.FORGOT_PASSWORD)
+        );
+        assertEquals("AUTH_FORBIDDEN", demoSendEx.getErrorCode());
+        assertTrue(demoSendEx.getMessage().contains("demo accounts"));
+
+        AuthException botSendEx = assertThrows(
+                AuthException.class,
+                () -> otpService.generateAndSendOtp("bot_user@agents.tradesim.bot", OtpPurpose.FORGOT_PASSWORD)
+        );
+        assertEquals("AUTH_FORBIDDEN", botSendEx.getErrorCode());
+
+        AuthException demoVerifyEx = assertThrows(
+                AuthException.class,
+                () -> otpService.verifyOtp("TRADER1@DEMO.TRADESIM.APP", "123456", OtpPurpose.UNLOCK_SETTINGS)
+        );
+        assertEquals("AUTH_FORBIDDEN", demoVerifyEx.getErrorCode());
+
+        verifyNoInteractions(otpTokenRepository, passwordEncoder, emailService);
     }
 
     @Test

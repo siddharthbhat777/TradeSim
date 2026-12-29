@@ -13,10 +13,16 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class OtpService {
+    public static final String DEMO_EMAIL_DOMAIN = "@demo.tradesim.app";
+    private static final String BOT_EMAIL_DOMAIN = "@agents.tradesim.bot";
+    private static final String DEMO_OTP_BLOCKED_MESSAGE =
+            "OTP cannot be sent to demo accounts. Please register with a real email address to test OTP verification.";
+
     private final OtpTokenRepository otpTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
@@ -25,8 +31,27 @@ public class OtpService {
     private static final long OTP_RESEND_COOLDOWN_SECONDS = 60;
     private static final SecureRandom secureRandom = new SecureRandom();
 
+    public static boolean isDemoEmail(String email) {
+        if (email == null) {
+            return false;
+        }
+        return email.trim().toLowerCase(Locale.ROOT).endsWith(DEMO_EMAIL_DOMAIN);
+    }
+
+    private static boolean isRestrictedOtpEmail(String email) {
+        if (email == null) {
+            return false;
+        }
+        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        return normalized.endsWith(DEMO_EMAIL_DOMAIN) || normalized.endsWith(BOT_EMAIL_DOMAIN);
+    }
+
     @Transactional
     public void generateAndSendOtp(String email, OtpPurpose purpose) {
+        if (isRestrictedOtpEmail(email)) {
+            throw AuthException.forbidden(DEMO_OTP_BLOCKED_MESSAGE);
+        }
+
         List<OtpToken> activeTokens = otpTokenRepository.findByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(email, purpose);
         if (!activeTokens.isEmpty()) {
             OtpToken latest = activeTokens.getFirst();
@@ -65,6 +90,10 @@ public class OtpService {
 
     @Transactional
     public void verifyOtp(String email, String rawOtp, OtpPurpose purpose) {
+        if (isRestrictedOtpEmail(email)) {
+            throw AuthException.forbidden(DEMO_OTP_BLOCKED_MESSAGE);
+        }
+
         List<OtpToken> tokens = otpTokenRepository.findByEmailAndPurposeAndUsedFalseOrderByCreatedAtDesc(email, purpose);
 
         if (tokens.isEmpty()) {
