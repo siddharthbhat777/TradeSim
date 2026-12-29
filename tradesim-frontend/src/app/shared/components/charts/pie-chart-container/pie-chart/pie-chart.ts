@@ -27,7 +27,7 @@ export class PieChart {
   readonly currency = input<string>('INR');
 
   readonly size = input<number>(400);
-  readonly donutThickness = input<number>(80);
+  readonly donutThickness = input<number | undefined>(undefined);
 
   readonly activeSliceId = input<string | null>(null);
   readonly sliceHover = output<string | null>();
@@ -35,6 +35,19 @@ export class PieChart {
   readonly hoveredSlice = signal<CalculatedSlice | null>(null);
   readonly tooltipX = signal<number>(0);
   readonly tooltipY = signal<number>(0);
+
+  readonly effectiveDonutThickness = computed(() => {
+    const outerRadius = Math.max(10, (this.size() / 2) - 10);
+    const custom = this.donutThickness();
+    if (custom !== undefined) {
+      return Math.min(custom, Math.max(10, outerRadius * 0.78));
+    }
+    return Math.round(outerRadius * 0.42);
+  });
+
+  readonly centerContentWidth = computed(() =>
+    Math.max(0, this.size() - (this.effectiveDonutThickness() * 2) - 28)
+  );
 
   readonly viewBox = computed(() => {
     const s = this.size();
@@ -56,7 +69,7 @@ export class PieChart {
 
     const padding = 10;
     const outerRadius = (size / 2) - padding;
-    const innerRadius = isDonut ? outerRadius - this.donutThickness() : 0;
+    const innerRadius = isDonut ? outerRadius - this.effectiveDonutThickness() : 0;
 
     let currentAngle = isHalf ? -90 : 0;
     const totalAngleMultiplier = isHalf ? 180 : 360;

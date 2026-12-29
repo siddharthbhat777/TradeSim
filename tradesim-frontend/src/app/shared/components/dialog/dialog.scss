@@ -1,3 +1,9 @@
+:host {
+  display: block;
+  position: relative;
+  z-index: 9995;
+}
+
 .dialog {
   position: relative;
   display: flex;
@@ -52,6 +58,80 @@
       margin: 0;
       color: var(--text-secondary);
       line-height: 1.5;
+    }
+
+    ::ng-deep .dialog-receipt {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: min(380px, 82vw);
+    }
+
+    ::ng-deep .dialog-receipt__intro {
+      margin: 0;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+
+      strong {
+        color: var(--text-primary);
+      }
+
+      .is-success {
+        color: var(--success);
+      }
+    }
+
+    ::ng-deep .dialog-receipt__card {
+      background: var(--surface-secondary);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    ::ng-deep .dialog-receipt__row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    ::ng-deep .dialog-receipt__row--total {
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    ::ng-deep .dialog-receipt__value {
+      color: var(--text-primary);
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      white-space: nowrap;
+    }
+
+    ::ng-deep .dialog-receipt__value--success {
+      color: var(--success);
+    }
+
+    ::ng-deep .dialog-receipt__value--primary {
+      color: var(--primary);
+      font-size: 1.05rem;
+    }
+
+    ::ng-deep .dialog-receipt__divider {
+      height: 1px;
+      background: var(--border);
+    }
+
+    ::ng-deep .dialog-receipt__note {
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-muted);
     }
   }
 

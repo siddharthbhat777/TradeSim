@@ -13,8 +13,7 @@
     </svg>
 
     @if (chartStyle() === 'donut') {
-    <div class="chart-center-content" [class.is-half]="shape() === 'half'"
-        [style.width.px]="size() - (donutThickness() * 2) - 40">
+    <div class="chart-center-content" [class.is-half]="shape() === 'half'" [style.width.px]="centerContentWidth()">
         <ng-content select="[chartCenter]"></ng-content>
     </div>
     }

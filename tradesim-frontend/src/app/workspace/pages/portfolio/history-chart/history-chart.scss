@@ -1,7 +1,17 @@
-.history-card {
+:host {
+  display: block;
   height: 100%;
-  display: flex;
-  flex-direction: column;
+}
+
+.history-card {
+  display: block;
+  height: 100%;
+
+  ::ng-deep .card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .history-title {

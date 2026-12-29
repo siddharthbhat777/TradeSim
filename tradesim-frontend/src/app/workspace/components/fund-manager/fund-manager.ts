@@ -4,6 +4,7 @@ import { WalletService } from '../../../services/wallet/wallet-service';
 import { ForexService } from '../../../services/forex/forex-service';
 import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
+import { DialogService } from '../../../shared/components/dialog/dialog.service';
 import { SegmentedControl, SegmentOption } from '../../../shared/components/segmented-control/segmented-control';
 import { CustomInput } from '../../../shared/components/input/input';
 import { InputDirective } from '../../../shared/directives/input';
@@ -37,7 +38,9 @@ export class FundManager implements OnInit {
   private readonly forexService = inject(ForexService);
   private readonly tradingAccountService = inject(TradingAccountService);
   private readonly toastService = inject(ToastService);
+  private readonly dialogService = inject(DialogService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly formatCurrencyPipe = new FormatCurrencyPipe();
 
   readonly initialMode = input<FundManagerMode>('deposit');
   readonly defaultTargetCurrency = input<string | null>(null);
@@ -81,6 +84,11 @@ export class FundManager implements OnInit {
   readonly activeSourceBucket = computed(() => {
     const buckets = this.wallet()?.buckets ?? [];
     return buckets.find(bucket => bucket.currency === this.sourceCurrency()) ?? null;
+  });
+
+  readonly activeTargetBucket = computed(() => {
+    const buckets = this.wallet()?.buckets ?? [];
+    return buckets.find(bucket => bucket.currency === this.targetCurrency()) ?? null;
   });
 
   readonly sourceCurrencyOptions = computed<DropdownOption<string>[]>(() => {
@@ -216,15 +224,55 @@ export class FundManager implements OnInit {
 
   submitDeposit(): void {
     const amount = this.depositAmount();
-    if (!amount || amount <= 0) return;
+    if (!amount || amount <= 0 || this.isSubmitting()) return;
 
+    const currency = this.baseCurrency();
+    const currentBalance = this.baseBucket()?.balance ?? 0;
+    const projectedBalance = currentBalance + amount;
+
+    const formattedDeposit = this.formatCurrencyPipe.transform(amount, currency, 'currency', 2);
+    const formattedCurrent = this.formatCurrencyPipe.transform(currentBalance, currency, 'currency', 2);
+    const formattedProjected = this.formatCurrencyPipe.transform(projectedBalance, currency, 'currency', 2);
+
+    const messageHtml = `
+      <div class="dialog-receipt">
+        <p class="dialog-receipt__intro">
+          Confirm depositing <strong class="is-success">${formattedDeposit}</strong> from your linked bank into your base wallet?
+        </p>
+        <div class="dialog-receipt__card">
+          <div class="dialog-receipt__row">
+            <span>Current Wallet Total</span>
+            <span class="dialog-receipt__value">${formattedCurrent}</span>
+          </div>
+          <div class="dialog-receipt__row">
+            <span>Deposit Amount</span>
+            <span class="dialog-receipt__value dialog-receipt__value--success">+${formattedDeposit}</span>
+          </div>
+          <div class="dialog-receipt__divider"></div>
+          <div class="dialog-receipt__row dialog-receipt__row--total">
+            <span>New Wallet Total</span>
+            <span class="dialog-receipt__value dialog-receipt__value--primary">${formattedProjected}</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.dialogService.open({
+      title: 'Confirm Cash Deposit',
+      messageHtml,
+      primaryLabel: 'Confirm Deposit',
+      secondaryLabel: 'Cancel',
+      primaryVariant: 'primary',
+      isBlocking: true,
+      onPrimary: () => this.executeDeposit(amount)
+    });
+  }
+
+  private executeDeposit(amount: number): void {
     this.isSubmitting.set(true);
     this.walletService.deposit({ amount }).subscribe({
       next: () => {
-        const formatted = new Intl.NumberFormat(
-          this.baseCurrency() === 'INR' ? 'en-IN' : 'en-US',
-          { style: 'currency', currency: this.baseCurrency() }
-        ).format(amount);
+        const formatted = this.formatCurrencyPipe.transform(amount, this.baseCurrency(), 'currency', 2);
         this.toastService.success(`Successfully deposited ${formatted}`);
         this.walletService.loadWallet();
         this.depositAmount.set(null);
@@ -241,9 +289,64 @@ export class FundManager implements OnInit {
     const amount = this.convertAmount();
     const source = this.sourceCurrency();
     const target = this.targetCurrency();
+    const rate = this.currentRate();
 
-    if (!amount || amount <= 0 || source === target) return;
+    if (!amount || amount <= 0 || source === target || !rate || this.amountExceedsError() || this.isSubmitting()) return;
 
+    const sourceAvailable = this.activeSourceBucket()?.availableBalance ?? 0;
+    const projectedSource = Math.max(0, sourceAvailable - amount);
+    const targetAvailable = this.activeTargetBucket()?.availableBalance ?? 0;
+    const estimatedReceived = this.estimatedTargetAmount();
+    const projectedTarget = targetAvailable + estimatedReceived;
+
+    const formattedSourceAmount = `${this.formatCurrencyPipe.transform(amount, source, 'decimal', 2)} ${source}`;
+    const formattedReceived = `${this.formatCurrencyPipe.transform(estimatedReceived, target, 'decimal', 2)} ${target}`;
+    const formattedRate = `1 ${source} = ${this.formatCurrencyPipe.transform(rate, target, 'decimal', 4)} ${target}`;
+    const formattedProjectedSource = `${this.formatCurrencyPipe.transform(projectedSource, source, 'decimal', 2)} ${source}`;
+    const formattedProjectedTarget = `${this.formatCurrencyPipe.transform(projectedTarget, target, 'decimal', 2)} ${target}`;
+
+    const messageHtml = `
+      <div class="dialog-receipt">
+        <p class="dialog-receipt__intro">
+          Confirm converting <strong>${formattedSourceAmount}</strong> into <strong class="is-success">${target}</strong>?
+        </p>
+        <div class="dialog-receipt__card">
+          <div class="dialog-receipt__row">
+            <span>Exchange Rate</span>
+            <span class="dialog-receipt__value">${formattedRate}</span>
+          </div>
+          <div class="dialog-receipt__row">
+            <span>Estimated Received</span>
+            <span class="dialog-receipt__value dialog-receipt__value--success">+${formattedReceived}</span>
+          </div>
+          <div class="dialog-receipt__divider"></div>
+          <div class="dialog-receipt__row">
+            <span>New ${source} Available</span>
+            <span class="dialog-receipt__value">${formattedProjectedSource}</span>
+          </div>
+          <div class="dialog-receipt__row dialog-receipt__row--total">
+            <span>Est. New ${target} Available</span>
+            <span class="dialog-receipt__value dialog-receipt__value--primary">${formattedProjectedTarget}</span>
+          </div>
+        </div>
+        <span class="dialog-receipt__note">
+          Final credited amount reflects the exact live rate and applicable FX conversion fee.
+        </span>
+      </div>
+    `;
+
+    this.dialogService.open({
+      title: 'Confirm Currency Conversion',
+      messageHtml,
+      primaryLabel: 'Confirm Conversion',
+      secondaryLabel: 'Cancel',
+      primaryVariant: 'primary',
+      isBlocking: true,
+      onPrimary: () => this.executeConversion(amount, source, target)
+    });
+  }
+
+  private executeConversion(amount: number, source: string, target: string): void {
     this.isSubmitting.set(true);
     this.walletService.convert({
       sourceCurrencyCode: source,
@@ -251,11 +354,8 @@ export class FundManager implements OnInit {
       amountToConvert: amount
     }).subscribe({
       next: () => {
-        const formatted = new Intl.NumberFormat(
-          source === 'INR' ? 'en-IN' : 'en-US',
-          { style: 'decimal' }
-        ).format(amount);
-        this.toastService.success(`Converted ${formatted} to ${target}`);
+        const formatted = this.formatCurrencyPipe.transform(amount, source, 'decimal', 2);
+        this.toastService.success(`Converted ${formatted} ${source} to ${target}`);
         this.walletService.loadWallet();
         this.convertAmount.set(null);
         this.isSubmitting.set(false);

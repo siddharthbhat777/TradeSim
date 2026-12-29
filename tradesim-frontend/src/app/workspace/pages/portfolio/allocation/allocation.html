@@ -1,20 +1,131 @@
 <app-card class="allocation-card">
-    <h2 class="allocation-title">Asset Allocation</h2>
+    <div class="allocation-header">
+        <h2 class="allocation-title">Asset Allocation</h2>
+        @if (!isLoading() && sortedEntries().length > 0) {
+        <span class="allocation-count">{{ sortedEntries().length }} {{ sortedEntries().length === 1 ? 'asset' :
+            'assets' }}</span>
+        }
+    </div>
+
     @if (isLoading()) {
     <div class="allocation-skeleton">
-        <app-skeleton shape="circle" width="220px" height="220px"></app-skeleton>
+        <app-skeleton shape="circle" width="176px" height="176px"></app-skeleton>
         <div class="allocation-skeleton__legend">
-            <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
-            <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
-            <app-skeleton shape="text" width="76px" height="14px"></app-skeleton>
+            <app-skeleton shape="rect" width="100%" height="36px" rounded="8px"></app-skeleton>
+            <app-skeleton shape="rect" width="100%" height="36px" rounded="8px"></app-skeleton>
+            <app-skeleton shape="rect" width="100%" height="36px" rounded="8px"></app-skeleton>
+            <app-skeleton shape="rect" width="100%" height="36px" rounded="8px"></app-skeleton>
         </div>
     </div>
-    } @else if (data().length > 0) {
-    <app-pie-chart-container [data]="data()" [currency]="baseCurrency()" legendPosition="bottom" chartStyle="donut"
-        [size]="240"></app-pie-chart-container>
+    } @else if (chartEntries().length > 0) {
+    <div class="allocation-body">
+        <div class="allocation-chart">
+            <app-pie-chart [data]="chartEntries()" [currency]="baseCurrency()" chartStyle="donut" [size]="184"
+                [activeSliceId]="activeSliceId()" (sliceHover)="activeSliceId.set($event)">
+                <div chartCenter class="allocation-center">
+                    <span class="allocation-center__count">{{ sortedEntries().length }}</span>
+                    <span class="allocation-center__label">{{ sortedEntries().length === 1 ? 'Asset' : 'Assets'
+                        }}</span>
+                </div>
+            </app-pie-chart>
+        </div>
+
+        <div class="allocation-legend">
+            @for (entry of chartEntries(); track entry.id) {
+            <button type="button" class="legend-chip" [class.legend-chip--active]="activeSliceId() === entry.id"
+                [class.legend-chip--dimmed]="activeSliceId() !== null && activeSliceId() !== entry.id"
+                [class.legend-chip--clickable]="entry.isOthers"
+                [title]="entry.label + ': ' + (entry.value | formatCurrency:baseCurrency():'currency':2) + ' (' + (entry.percentage | number:'1.1-1') + '%)'"
+                (mouseenter)="activeSliceId.set(entry.id)" (mouseleave)="activeSliceId.set(null)"
+                (click)="onLegendItemClick(entry)">
+                <span class="legend-chip__dot" [style.background]="entry.color"></span>
+                <div class="legend-chip__info">
+                    <div class="legend-chip__top">
+                        <span class="legend-chip__label">{{ entry.label }}</span>
+                        <span class="legend-chip__percent">{{ entry.percentage | number:'1.1-1' }}%</span>
+                    </div>
+                    <span class="legend-chip__value">
+                        {{ entry.value | formatCurrency:baseCurrency():'currency':2:shouldUseCompact(entry.value) }}
+                    </span>
+                </div>
+            </button>
+            }
+        </div>
+
+        @if (hasOverflow()) {
+        <div class="allocation-footer">
+            <app-button variant="outline" size="small" width="100%" (buttonClick)="openFullAllocationModal()">
+                View Full Allocation ({{ sortedEntries().length }})
+            </app-button>
+        </div>
+        }
+    </div>
     } @else {
     <div class="allocation-empty-state">
         <span class="empty-state-text">No asset allocation data available yet.</span>
     </div>
     }
 </app-card>
+
+@if (showFullAllocationModal()) {
+<app-modal ariaLabel="Full Asset Allocation" (closed)="closeFullAllocationModal()">
+    <div class="allocation-modal">
+        <div class="allocation-modal__header">
+            <div>
+                <h3 class="allocation-modal__title">Full Asset Allocation</h3>
+                <p class="allocation-modal__subtitle">
+                    {{ sortedEntries().length }} assets &bull; Total
+                    <strong [title]="totalValue() | formatCurrency:baseCurrency():'currency':2">
+                        {{ totalValue() | formatCurrency:baseCurrency():'currency':2:useCompactTotal() }}
+                    </strong>
+                </p>
+            </div>
+            <button type="button" class="allocation-modal__close" (click)="closeFullAllocationModal()"
+                aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <div class="allocation-modal__search">
+            <app-input [reserveMessageSpace]="false">
+                <svg prefix xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input appInput type="text" placeholder="Filter assets by symbol..." [value]="searchQuery()"
+                    (input)="updateSearch($event)" />
+            </app-input>
+        </div>
+
+        <div class="allocation-modal__list">
+            @for (item of filteredModalEntries(); track item.id) {
+            <div class="allocation-row">
+                <div class="allocation-row__header">
+                    <div class="allocation-row__name">
+                        <span class="allocation-row__dot" [style.background]="item.color"></span>
+                        <span class="allocation-row__label">{{ item.label }}</span>
+                    </div>
+                    <div class="allocation-row__metrics">
+                        <strong class="allocation-row__value">
+                            {{ item.value | formatCurrency:baseCurrency():'currency':2 }}
+                        </strong>
+                        <span class="allocation-row__percent">{{ item.percentage | number:'1.2-2' }}%</span>
+                    </div>
+                </div>
+                <div class="allocation-row__bar-track">
+                    <div class="allocation-row__bar-fill" [style.width.%]="item.percentage"
+                        [style.background]="item.color"></div>
+                </div>
+            </div>
+            } @empty {
+            <p class="allocation-modal__empty">No matching assets found.</p>
+            }
+        </div>
+    </div>
+</app-modal>
+}

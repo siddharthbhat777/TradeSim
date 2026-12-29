@@ -15,6 +15,7 @@ export class PieChartContainer {
   readonly shape = input<'full' | 'half'>('full');
   readonly chartStyle = input<'solid' | 'donut'>('solid');
   readonly size = input<number>(200);
+  readonly donutThickness = input<number | undefined>(undefined);
   readonly legendPosition = input<'top' | 'bottom' | 'left' | 'right'>('right');
   readonly wrap = input<boolean>(true);
   readonly isLoading = input<boolean>(false);
