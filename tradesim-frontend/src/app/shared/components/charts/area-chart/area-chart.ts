@@ -43,8 +43,8 @@ export class AreaChart implements OnDestroy {
   private readonly chartBodyRef = viewChild<ElementRef<HTMLDivElement>>('chartBody');
 
   readonly data = input.required<AreaChartData[]>();
-  readonly width = input<number>(800);
-  readonly height = input<number>(400);
+  readonly width = input<number | string>(800);
+  readonly height = input<number | string>(400);
   readonly currency = input<string>('INR');
 
   private readonly paddingTop = 20;
@@ -69,6 +69,20 @@ export class AreaChart implements OnDestroy {
   ];
 
   readonly selectedTimeframe = signal<number>(30);
+
+  readonly wrapperWidth = computed(() => {
+    if (this.isFullScreen()) return null;
+    const w = this.width();
+    return typeof w === 'number' ? `${w}px` : w;
+  });
+
+  readonly wrapperHeight = computed(() => {
+    if (this.isFullScreen()) return null;
+    const h = this.height();
+    return typeof h === 'number' ? `${h}px` : h;
+  });
+
+  readonly isFluidHeight = computed(() => !this.isFullScreen() && this.height() === '100%');
 
   constructor() {
     effect((onCleanup) => {

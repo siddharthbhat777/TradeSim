@@ -1,5 +1,5 @@
-<div class="area-wrapper" [class.is-fullscreen]="isFullScreen()" [style.width.px]="isFullScreen() ? null : width()"
-    [style.height.px]="isFullScreen() ? null : height()">
+<div class="area-wrapper" [class.is-fullscreen]="isFullScreen()" [class.is-fluid-height]="isFluidHeight()"
+    [style.width]="wrapperWidth()" [style.height]="wrapperHeight()">
 
     <div class="chart-toolbar">
         <button type="button" class="toolbar-btn" (click)="toggleFullScreen()">

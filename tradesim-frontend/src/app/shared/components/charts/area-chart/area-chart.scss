@@ -1,3 +1,9 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+
 .area-wrapper {
   position: relative;
   display: flex;
@@ -7,6 +13,11 @@
   border: 1px solid var(--border);
   overflow: hidden;
   max-width: 100%;
+
+  &.is-fluid-height {
+    flex: 1;
+    min-height: 320px;
+  }
 
   &.is-fullscreen {
     position: fixed;
@@ -54,6 +65,7 @@
 .chart-body {
   position: relative;
   flex: 1;
+  min-height: 0;
   width: 100%;
   overflow: hidden;
 }
@@ -101,6 +113,8 @@
 }
 
 .area-svg {
+  position: absolute;
+  inset: 0;
   display: block;
 }
 

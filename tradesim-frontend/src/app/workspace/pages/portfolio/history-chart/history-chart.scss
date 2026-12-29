@@ -25,6 +25,12 @@
   min-height: 320px;
   display: flex;
   flex-direction: column;
+
+  app-area-chart {
+    flex: 1;
+    width: 100%;
+    min-height: 320px;
+  }
 }
 
 .chart-empty-state {

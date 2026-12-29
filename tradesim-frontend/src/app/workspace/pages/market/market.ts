@@ -2,10 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, s
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { AuthService } from '../../../services/auth/auth-service';
 import { ExchangeService } from '../../../services/exchange/exchange-service';
 import { MarketIndexService } from '../../../services/market-index/market-index-service';
 import { StockService } from '../../../services/stock/stock-service';
 import { MarketDataService } from '../../../services/market-data/market-data-service';
+import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
 import { Exchange } from '../../../models/exchange';
 import { MarketIndex } from '../../../models/market-index';
 import { Stock } from '../../../models/stock';
@@ -26,6 +30,8 @@ import { CandlestickChart, CandlestickData } from '../../../shared/components/ch
 import { Skeleton } from '../../../shared/components/loaders/skeleton/skeleton';
 import { Clock } from './clock/clock';
 import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
+
+let lastMarketUsername: string | null = null;
 
 @Component({
   selector: 'app-market',
@@ -55,10 +61,12 @@ import { FormatCurrencyPipe } from '../../../shared/pipes/format-currency-pipe';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Market implements OnInit {
+  private readonly authService = inject(AuthService, { optional: true });
   private readonly exchangeService = inject(ExchangeService);
   private readonly marketIndexService = inject(MarketIndexService);
   private readonly stockService = inject(StockService);
   private readonly marketDataService = inject(MarketDataService);
+  private readonly tradingAccountService = inject(TradingAccountService, { optional: true });
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -399,9 +407,31 @@ export class Market implements OnInit {
   ngOnInit(): void {
     const exchangeParam = this.route.snapshot?.queryParamMap?.get('exchange');
 
+    const currentUsername = this.authService?.currentUser?.()?.username ?? null;
+    if (currentUsername && lastMarketUsername && currentUsername !== lastMarketUsername) {
+      this.exchangeService.selectedMarketExchangeId?.set(null);
+    }
+    if (currentUsername) {
+      lastMarketUsername = currentUsername;
+    }
+
+    const existingAccount = this.tradingAccountService?.tradingAccount?.() ?? null;
+    if (!existingAccount) {
+      this.tradingAccountService?.loadTradingAccount?.();
+    }
+
+    const account$ = existingAccount
+      ? of(existingAccount)
+      : (this.tradingAccountService?.getTradingAccount
+        ? this.tradingAccountService.getTradingAccount().pipe(catchError(() => of(null)))
+        : of(null));
+
     this.isLoadingExchanges.set(true);
-    this.exchangeService.getExchanges().subscribe({
-      next: (data) => {
+    forkJoin({
+      exchanges: this.exchangeService.getExchanges(),
+      account: account$
+    }).subscribe({
+      next: ({ exchanges: data, account }) => {
         this.exchanges.set(data);
         if (data.length > 0) {
           const matchedFromQuery = exchangeParam
@@ -414,7 +444,11 @@ export class Market implements OnInit {
           const matchedFromState = savedExchangeId
             ? data.find(exchange => exchange.id === savedExchangeId)
             : undefined;
-          const initialExchange = matchedFromQuery ?? matchedFromState ?? data[0];
+          const userBaseCurrency = account?.baseCurrency?.toUpperCase();
+          const matchedFromCurrency = userBaseCurrency
+            ? data.find(exchange => exchange.currency.toUpperCase() === userBaseCurrency)
+            : undefined;
+          const initialExchange = matchedFromQuery ?? matchedFromState ?? matchedFromCurrency ?? data[0];
           this.selectedExchangeId.set(initialExchange.id);
         }
         this.isLoadingExchanges.set(false);
