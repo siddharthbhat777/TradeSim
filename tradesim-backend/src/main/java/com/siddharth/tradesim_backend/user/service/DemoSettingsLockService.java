@@ -32,40 +32,31 @@ public class DemoSettingsLockService {
     private final Map<UUID, Instant> unlockedUntilByUser = new ConcurrentHashMap<>();
 
     @Transactional(readOnly = true)
-    public boolean isDemoModeActive() {
-        return configRepository.findByConfigKey(BotSimulationConfig.DEFAULT_KEY)
-                .map(BotSimulationConfig::isIgnoreMarketHours)
-                .orElse(true);
-    }
-
-    @Transactional(readOnly = true)
     public SettingsLockStatusResponse getStatus(UUID userId) {
-        if (!isLockApplicableToUser(userId)) {
-            return new SettingsLockStatusResponse(false, true, null, 0L);
+        if (isLockApplicableToUser(userId)) {
+            Instant now = clock.instant();
+            Instant unlockedUntil = unlockedUntilByUser.get(userId);
+            if (unlockedUntil == null || !unlockedUntil.isAfter(now)) {
+                unlockedUntilByUser.remove(userId);
+                return new SettingsLockStatusResponse(true, false, null, 0L);
+            }
+
+            long remainingSeconds = Math.max(1L, Duration.between(now, unlockedUntil).getSeconds());
+            return new SettingsLockStatusResponse(true, true, unlockedUntil, remainingSeconds);
         }
 
-        Instant now = clock.instant();
-        Instant unlockedUntil = unlockedUntilByUser.get(userId);
-        if (unlockedUntil == null || !unlockedUntil.isAfter(now)) {
-            unlockedUntilByUser.remove(userId);
-            return new SettingsLockStatusResponse(true, false, null, 0L);
-        }
-
-        long remainingSeconds = Math.max(1L, Duration.between(now, unlockedUntil).getSeconds());
-        return new SettingsLockStatusResponse(true, true, unlockedUntil, remainingSeconds);
+        return new SettingsLockStatusResponse(false, true, null, 0L);
     }
 
     @Transactional(readOnly = true)
     public void assertSettingsUnlocked(UUID userId) {
-        if (!isLockApplicableToUser(userId)) {
-            return;
-        }
-
-        Instant now = clock.instant();
-        Instant unlockedUntil = unlockedUntilByUser.get(userId);
-        if (unlockedUntil == null || !unlockedUntil.isAfter(now)) {
-            unlockedUntilByUser.remove(userId);
-            throw UserException.forbidden("Settings are locked for demo accounts in Demo Mode. Register with a real email address to edit account settings.");
+        if (isLockApplicableToUser(userId)) {
+            Instant now = clock.instant();
+            Instant unlockedUntil = unlockedUntilByUser.get(userId);
+            if (unlockedUntil == null || !unlockedUntil.isAfter(now)) {
+                unlockedUntilByUser.remove(userId);
+                throw UserException.forbidden("Settings are locked for demo accounts in Demo Mode. Register with a real email address to edit account settings.");
+            }
         }
     }
 
@@ -114,11 +105,14 @@ public class DemoSettingsLockService {
         return getStatus(userId);
     }
 
+    private boolean isDemoModeActive() {
+        return configRepository.findByConfigKey(BotSimulationConfig.DEFAULT_KEY)
+                .map(BotSimulationConfig::isIgnoreMarketHours)
+                .orElse(true);
+    }
+
     private boolean isLockApplicableToUser(UUID userId) {
-        if (!isDemoModeActive()) {
-            return false;
-        }
-        return authRepository.findById(userId)
+        return isDemoModeActive() && authRepository.findById(userId)
                 .map(user -> OtpService.isDemoEmail(user.getEmail()))
                 .orElse(false);
     }
