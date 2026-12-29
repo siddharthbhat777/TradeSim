@@ -841,7 +841,10 @@ $accent-cyan: #22d3ee;
           color: #67e8f9;
           font-family: ui-monospace, SFMono-Regular, monospace;
           font-size: 0.8rem;
-          word-break: break-word;
+          word-break: normal;
+          overflow-wrap: normal;
+          -webkit-box-decoration-break: clone;
+          box-decoration-break: clone;
         }
       }
 

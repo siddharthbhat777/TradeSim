@@ -727,8 +727,8 @@
                                         <td><code>[prefix]</code> / <code>[suffix]</code></td>
                                         <td><code>Slot</code></td>
                                         <td><code>-</code></td>
-                                        <td>Content projection slots for icons or units inside the input boundaries.
-                                        </td>
+                                        <td>Content projection slots for icons, units, or interactive action buttons
+                                            (e.g., copy or password visibility toggles).</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -2588,6 +2588,14 @@ this.dialogService.open(&#123;
                                         <td><code>0</code> / <code>2</code></td>
                                         <td>Decimal precision for value and percentage outputs.</td>
                                     </tr>
+                                    <tr>
+                                        <td><code>compact</code></td>
+                                        <td><code>boolean</code></td>
+                                        <td><code>false</code></td>
+                                        <td>Formats large values compactly via <code>FormatCurrencyPipe</code> (e.g.,
+                                            <code>₹72 L</code>, <code>$1.2M</code>).
+                                        </td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -2678,9 +2686,10 @@ this.dialogService.open(&#123;
                                     </tr>
                                     <tr>
                                         <td><code>size</code> / <code>donutThickness</code></td>
-                                        <td><code>number</code></td>
-                                        <td><code>400</code> / <code>80</code></td>
-                                        <td>SVG canvas size and donut ring thickness in pixels.</td>
+                                        <td><code>number</code> / <code>number | undefined</code></td>
+                                        <td><code>400</code> / <code>undefined</code></td>
+                                        <td>SVG canvas size in pixels and optional donut ring thickness (auto-scales to
+                                            ~42% of the outer radius when omitted).</td>
                                     </tr>
                                     <tr>
                                         <td><code>currency</code></td>
@@ -2856,10 +2865,11 @@ this.dialogService.open(&#123;
                                         <td>Passed directly to the child Pie Chart.</td>
                                     </tr>
                                     <tr>
-                                        <td><code>size</code> / <code>currency</code></td>
-                                        <td><code>number</code> / <code>string</code></td>
-                                        <td><code>200</code> / <code>'INR'</code></td>
-                                        <td>Chart SVG size and currency formatting code for both children.</td>
+                                        <td><code>donutThickness</code></td>
+                                        <td><code>number | undefined</code></td>
+                                        <td><code>undefined</code></td>
+                                        <td>Optional donut ring thickness in pixels passed to the child Pie Chart
+                                            (auto-scales when omitted).</td>
                                     </tr>
                                     <tr>
                                         <td><code>wrap</code> / <code>isLoading</code></td>
@@ -3017,9 +3027,10 @@ this.dialogService.open(&#123;
                                     </tr>
                                     <tr>
                                         <td><code>width</code> / <code>height</code></td>
-                                        <td><code>number</code></td>
+                                        <td><code>number | string</code></td>
                                         <td><code>800</code> / <code>400</code></td>
-                                        <td>Dimensions of the chart container in pixels.</td>
+                                        <td>Container dimensions as pixel numbers or CSS strings (e.g.,
+                                            <code>'100%'</code> for fluid full-card sizing).</td>
                                     </tr>
                                     <tr>
                                         <td><code>currency</code></td>
