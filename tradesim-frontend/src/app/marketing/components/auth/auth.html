@@ -26,12 +26,7 @@
             </div>
             <div class="input-group"
                 [class.has-error]="loginForm.controls.password.invalid && loginForm.controls.password.touched">
-                <div class="label-row">
-                    <label for="loginPassword">Password</label>
-                    <button type="button" class="link-btn link-btn--sm" (click)="openForgotPassword()">
-                        Forgot password?
-                    </button>
-                </div>
+                <label for="loginPassword">Password</label>
                 <div class="password-wrapper">
                     <input id="loginPassword" [type]="showLoginPassword() ? 'text' : 'password'" placeholder="••••••••"
                         formControlName="password">
@@ -59,6 +54,11 @@
                 <span class="error-text">Password is required.</span>
                 }
                 }
+                <div class="forgot-link-row">
+                    <button type="button" class="link-btn link-btn--sm" (click)="openForgotPassword()">
+                        Forgot password?
+                    </button>
+                </div>
             </div>
             <button type="submit" class="btn-primary" [disabled]="isProcessing()">
                 {{ isProcessing() ? 'Authenticating...' : 'Log In' }}

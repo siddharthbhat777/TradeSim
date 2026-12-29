@@ -4,6 +4,7 @@
   gap: 4px;
   font-weight: 600;
   white-space: nowrap;
+  max-width: 100%;
 
   &--positive {
     color: var(--success);
@@ -25,6 +26,11 @@
 
   &--negative &__arrow {
     transform: rotate(180deg);
+  }
+
+  &__value {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__percentage {

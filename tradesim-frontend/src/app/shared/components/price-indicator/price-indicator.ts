@@ -17,6 +17,7 @@ export class PriceIndicator {
   readonly currency = input<string>('INR');
   readonly valueDecimals = input<number>(0);
   readonly percentageDecimals = input<number>(2);
+  readonly compact = input<boolean>(false);
 
   private readonly formatCurrencyPipe = new FormatCurrencyPipe();
 
@@ -32,7 +33,8 @@ export class PriceIndicator {
       this.value(),
       this.currency(),
       'currency',
-      this.valueDecimals()
+      this.valueDecimals(),
+      this.compact()
     );
     return this.value() > 0 ? '+' + formatted : formatted;
   });

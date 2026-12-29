@@ -16,6 +16,7 @@ import { SegmentedControl, SegmentOption } from '../../../../shared/components/s
 import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
+import { HasUnsavedChanges } from '../../../../guards/unsaved-changes';
 
 import { CompanyService } from '../../../../services/company/company-service';
 import { StockService } from '../../../../services/stock/stock-service';
@@ -59,7 +60,7 @@ export interface OverviewTimelineItem {
   styleUrl: './listing.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Listing implements OnInit {
+export class Listing implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router, { optional: true });
   private readonly fb = inject(FormBuilder);
@@ -196,6 +197,10 @@ export class Listing implements OnInit {
     this.listingForm.controls.capTable.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.revalidateCapTable());
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.isApplying() && !this.isSubmitting() && (this.listingForm.dirty || this.capTableControls.length > 0);
   }
 
   ngOnInit(): void {
@@ -454,6 +459,7 @@ export class Listing implements OnInit {
       }));
     });
 
+    this.listingForm.markAsDirty();
     this.isApplying.set(true);
   }
 }

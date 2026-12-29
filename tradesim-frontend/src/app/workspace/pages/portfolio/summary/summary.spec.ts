@@ -15,7 +15,14 @@ describe('Summary', () => {
 
     fixture.componentRef.setInput('portfolio', {
       totalCashValue: 5000,
-      totalHoldingsValue: 10000,
+      totalValue: 10000,
+      equity: 15000,
+      totalInvested: 9500,
+      totalRealizedPnl: 0,
+      totalUnrealizedPnl: 500,
+      totalPnl: 500,
+      marginLoan: 0,
+      baseCurrency: 'USD',
       holdings: []
     });
 
@@ -41,6 +48,27 @@ describe('Summary', () => {
 
   it('should calculate marginUsedPercent correctly', () => {
     expect(component.marginUsedPercent()).toBeCloseTo((2000 / 15000) * 100, 2);
+  });
+
+  it('should enable compact formatting for large values to prevent card overflow', () => {
+    fixture.componentRef.setInput('baseCurrency', 'INR');
+    fixture.componentRef.setInput('portfolio', {
+      holdings: [],
+      totalCashValue: 0,
+      marginLoan: 0,
+      totalValue: 7200000,
+      totalInvested: 0,
+      totalUnrealizedPnl: 7200000,
+      totalRealizedPnl: 0,
+      totalPnl: 7200000,
+      equity: 7200000,
+      baseCurrency: 'INR'
+    });
+    fixture.detectChanges();
+
+    expect(component.useCompactEquity()).toBe(true);
+    expect(component.useCompactUnrealizedPnl()).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('72 L');
   });
 
   it('should render dashes when portfolio and risk have no activity yet', () => {

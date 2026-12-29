@@ -32,6 +32,7 @@ import { AuthService } from '../../../services/auth/auth-service';
 import { UserService } from '../../../services/user/user-service';
 import { TradingAccountService } from '../../../services/trading-account/trading-account-service';
 import { ThemeService } from '../../../services/theme-service';
+import { HasUnsavedChanges } from '../../../guards/unsaved-changes';
 import {
   ResetPasswordRequest,
   SendOtpRequest,
@@ -72,7 +73,7 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
   styleUrl: './settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Settings implements OnInit, OnDestroy {
+export class Settings implements OnInit, OnDestroy, HasUnsavedChanges {
   private readonly fb = inject(FormBuilder);
   private readonly userService = inject(UserService);
   private readonly tradingAccountService = inject(TradingAccountService);
@@ -197,6 +198,19 @@ export class Settings implements OnInit, OnDestroy {
   private unlockOtpTimer?: Subscription;
   private unlockWindowTimer?: Subscription;
   private hasInteractedWithTheme = false;
+
+  hasUnsavedChanges(): boolean {
+    if (this.isLoading() || this.isSettingsLocked()) {
+      return false;
+    }
+
+    return this.profileForm.dirty
+      || this.emailForm.dirty
+      || this.emailOtpActive()
+      || this.standardPasswordForm.dirty
+      || this.forgotOtpActive()
+      || this.forgotPasswordForm.dirty;
+  }
 
   ngOnInit(): void {
     const userRole = this.authService.currentUser()?.role;

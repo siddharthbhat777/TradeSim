@@ -15,6 +15,7 @@ import { Dropdown, DropdownOption } from '../../../../shared/components/dropdown
 import { SegmentedControl, SegmentOption } from '../../../../shared/components/segmented-control/segmented-control';
 import { Skeleton } from '../../../../shared/components/loaders/skeleton/skeleton';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
+import { HasUnsavedChanges } from '../../../../guards/unsaved-changes';
 
 import { CompanyService } from '../../../../services/company/company-service';
 import { StockService } from '../../../../services/stock/stock-service';
@@ -50,7 +51,7 @@ import { IpoOfferResponse, IpoSubscriptionResponse } from '../../../../models/ip
   styleUrl: './ipo.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Ipo implements OnInit {
+export class Ipo implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router, { optional: true });
   private readonly fb = inject(FormBuilder);
@@ -141,6 +142,10 @@ export class Ipo implements OnInit {
     { key: 'rejectionReason', header: 'Notes' },
     { key: 'createdAt', header: 'Date' }
   ]);
+
+  hasUnsavedChanges(): boolean {
+    return this.isApplying() && !this.isSubmitting() && this.ipoForm.dirty;
+  }
 
   ngOnInit(): void {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
@@ -332,6 +337,7 @@ export class Ipo implements OnInit {
       subscriptionEndAt: formatToLocalDatetime(offer.subscriptionEndAt)
     });
 
+    this.ipoForm.markAsDirty();
     this.isApplying.set(true);
   }
 }

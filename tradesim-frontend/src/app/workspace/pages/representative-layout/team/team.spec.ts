@@ -5,6 +5,8 @@ import { of, Subject } from 'rxjs';
 import { FormBuilder } from '@angular/forms';
 import { CompanyService } from '../../../../services/company/company-service';
 import { UserService } from '../../../../services/user/user-service';
+import { StockService } from '../../../../services/stock/stock-service';
+import { PositionService } from '../../../../services/position/position-service';
 import { NotificationService } from '../../../../services/notification/notification-service';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { DialogService } from '../../../../shared/components/dialog/dialog.service';
@@ -22,6 +24,8 @@ describe('Team', () => {
   let fixture: ComponentFixture<Team>;
   let companyServiceSpy: any;
   let userServiceSpy: any;
+  let stockServiceSpy: any;
+  let positionServiceSpy: any;
   let toastServiceSpy: any;
   let dialogServiceSpy: any;
   let notificationEvents$: Subject<AppNotification>;
@@ -94,6 +98,7 @@ describe('Team', () => {
     notificationEvents$ = new Subject<AppNotification>();
 
     companyServiceSpy = {
+      getCompany: vi.fn().mockReturnValue(of({ id: 'cmp-1', name: 'NovaGrid Technologies Ltd', code: 'NOVAGRID' })),
       getRepresentatives: vi.fn().mockReturnValue(of(mockReps)),
       getEligibleRepresentatives: vi.fn().mockReturnValue(of(mockEligibleUsers)),
       assignRepresentative: vi.fn().mockReturnValue(of({})),
@@ -103,6 +108,18 @@ describe('Team', () => {
 
     userServiceSpy = {
       getProfile: vi.fn().mockReturnValue(of(mockProfile))
+    };
+
+    stockServiceSpy = {
+      getStocks: vi.fn().mockReturnValue(of([
+        { id: 'stk-1', symbol: 'NOVAGRID', companyName: 'NovaGrid Technologies Ltd' }
+      ]))
+    };
+
+    positionServiceSpy = {
+      getPositions: vi.fn().mockReturnValue(of([
+        { stockId: 'stk-1', symbol: 'NOVAGRID', quantity: 30000, lockedQuantity: 0 }
+      ]))
     };
 
     toastServiceSpy = {
@@ -122,6 +139,8 @@ describe('Team', () => {
         FormBuilder,
         { provide: CompanyService, useValue: companyServiceSpy },
         { provide: UserService, useValue: userServiceSpy },
+        { provide: StockService, useValue: stockServiceSpy },
+        { provide: PositionService, useValue: positionServiceSpy },
         { provide: NotificationService, useValue: { notificationEvents$ } },
         { provide: ToastService, useValue: toastServiceSpy },
         { provide: DialogService, useValue: dialogServiceSpy },
@@ -146,14 +165,33 @@ describe('Team', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should load team data and eligible users on init', () => {
+  it('should load team data, role info, and company shares on init', () => {
     expect(component.companyId()).toBe('cmp-1');
     expect(companyServiceSpy.getRepresentatives).toHaveBeenCalledWith('cmp-1');
     expect(companyServiceSpy.getEligibleRepresentatives).toHaveBeenCalled();
     expect(component.representatives().length).toBe(2);
     expect(component.eligibleUsers().length).toBe(2);
     expect(component.isPrimaryContact()).toBe(true);
+    expect(component.myRoleLabel()).toBe('Primary Contact');
+    expect(component.myCompanyShares()).toBe(30000);
     expect(component.activeRepsCount()).toBe(2);
+  });
+
+  it('should pin the logged-in user to the top even when they are a manager', () => {
+    component.currentUserProfile.set({ ...mockProfile, id: 'usr-2', fullName: 'Manager User' } as any);
+
+    const ordered = component.displayedRepresentatives();
+    expect(ordered[0].userId).toBe('usr-2');
+    expect(component.isCurrentUser('usr-2')).toBe(true);
+    expect(component.myRoleLabel()).toBe('Manager');
+  });
+
+  it('should filter representatives by search query', () => {
+    component.searchQuery.set('manager');
+
+    const filtered = component.displayedRepresentatives();
+    expect(filtered.length).toBe(1);
+    expect(filtered[0].userId).toBe('usr-2');
   });
 
   it('should reload team on COMPANY_UPDATE unless access was revoked', () => {

@@ -7,6 +7,8 @@ import { PortfolioResponse } from '../../../../models/portfolio';
 import { RiskResponse } from '../../../../models/risk';
 import { FormatCurrencyPipe } from '../../../../shared/pipes/format-currency-pipe';
 
+const COMPACT_THRESHOLD = 100_000;
+
 @Component({
   selector: 'app-summary',
   imports: [LowerCasePipe, Card, PriceIndicator, Skeleton, FormatCurrencyPipe],
@@ -53,6 +55,12 @@ export class Summary {
       || (r.marginUsed ?? 0) > 0
       || (r.maintenanceMargin ?? 0) > 0;
   });
+
+  readonly useCompactEquity = computed(() => Math.abs(this.portfolio()?.equity ?? 0) >= COMPACT_THRESHOLD);
+  readonly useCompactRealizedPnl = computed(() => Math.abs(this.portfolio()?.totalRealizedPnl ?? 0) >= COMPACT_THRESHOLD);
+  readonly useCompactUnrealizedPnl = computed(() => Math.abs(this.portfolio()?.totalUnrealizedPnl ?? 0) >= COMPACT_THRESHOLD);
+  readonly useCompactMarginUsed = computed(() => Math.abs(this.risk()?.marginUsed ?? 0) >= COMPACT_THRESHOLD);
+  readonly useCompactMaintMargin = computed(() => Math.abs(this.risk()?.maintenanceMargin ?? 0) >= COMPACT_THRESHOLD);
 
   readonly marginUsedPercent = computed(() => {
     const currentRisk = this.risk();

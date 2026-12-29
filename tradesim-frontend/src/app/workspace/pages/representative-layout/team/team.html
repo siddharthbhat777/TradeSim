@@ -14,11 +14,63 @@
     <div class="metrics-row">
         <app-card class="metric-card">
             <div class="metric-content">
+                <span class="metric-label">Your Role</span>
+                @if (isLoading()) {
+                <app-skeleton shape="rect" width="136px" height="28px" rounded="8px"></app-skeleton>
+                <app-skeleton shape="text" width="190px" height="12px"></app-skeleton>
+                } @else {
+                <div class="metric-role">
+                    <app-badge [color]="isPrimaryContact() ? 'accent' : 'primary'">{{ myRoleLabel() }}</app-badge>
+                </div>
+                <span class="metric-subtext">{{ myRoleDescription() }}</span>
+                }
+            </div>
+            <div class="metric-icon metric-icon--accent">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="m9 12 2 2 4-4"></path>
+                </svg>
+            </div>
+        </app-card>
+
+        <app-card class="metric-card">
+            <div class="metric-content">
+                <span class="metric-label">Your Company Shares</span>
+                @if (isLoading()) {
+                <app-skeleton shape="rect" width="110px" height="32px" rounded="8px"></app-skeleton>
+                <app-skeleton shape="text" width="150px" height="12px"></app-skeleton>
+                } @else if (myCompanyShares() !== null) {
+                <span class="metric-value">{{ myCompanyShares() | number }}</span>
+                <span class="metric-subtext">
+                    {{ companyStock()?.symbol }} shares held
+                    @if (myLockedShares() > 0) {
+                    &bull; {{ myLockedShares() | number }} locked
+                    }
+                </span>
+                } @else {
+                <span class="metric-value metric-value--muted">--</span>
+                <span class="metric-subtext">No listed stock yet</span>
+                }
+            </div>
+            <div class="metric-icon metric-icon--success">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path>
+                    <path d="M22 12A10 10 0 0 0 12 2v10z"></path>
+                </svg>
+            </div>
+        </app-card>
+
+        <app-card class="metric-card">
+            <div class="metric-content">
                 <span class="metric-label">Active Team Members</span>
                 @if (isLoading()) {
                 <app-skeleton shape="rect" width="64px" height="32px" rounded="8px"></app-skeleton>
+                <app-skeleton shape="text" width="140px" height="12px"></app-skeleton>
                 } @else {
                 <span class="metric-value">{{ activeRepsCount() }}</span>
+                <span class="metric-subtext">Authorized representatives</span>
                 }
             </div>
             <div class="metric-icon">
@@ -33,12 +85,35 @@
     </div>
 
     <app-card>
-        <app-table variant="flush" [columns]="columns()" [data]="representatives()" [isLoading]="isLoading()"
+        <div class="team-table-header">
+            <div>
+                <h2 class="section-title m-0">Team Directory</h2>
+                <p class="text-small text-muted m-0">Your profile is pinned to the top for quick reference.</p>
+            </div>
+            <div class="search-wrapper">
+                <app-input [reserveMessageSpace]="false">
+                    <svg prefix xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input appInput type="text" placeholder="Search team members..." [value]="searchQuery()"
+                        (input)="updateSearch($event)" />
+                </app-input>
+            </div>
+        </div>
+
+        <app-table variant="flush" [columns]="columns()" [data]="displayedRepresentatives()" [isLoading]="isLoading()"
             [skeletonRows]="4" emptyText="No representatives found.">
 
             <ng-template tableCell="user" let-row="row">
-                <div class="user-meta">
-                    <span class="font-semibold">{{ row.fullName || 'Unknown User' }}</span>
+                <div class="user-meta" [class.user-meta--self]="isCurrentUser(row.userId)">
+                    <div class="user-meta__name-row">
+                        <span class="font-semibold">{{ row.fullName || 'Unknown User' }}</span>
+                        @if (isCurrentUser(row.userId)) {
+                        <span class="you-pill">You</span>
+                        }
+                    </div>
                     <span class="text-small text-muted">{{ row.email || 'No email provided' }}</span>
                 </div>
             </ng-template>

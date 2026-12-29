@@ -34,16 +34,20 @@
   grid-template-columns: 1fr;
   gap: 1rem;
 
-  @media (min-width: 640px) {
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  @media (min-width: 768px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 .metric-card {
+  min-width: 0;
+
   ::ng-deep .card {
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 1rem;
     padding: 1.5rem;
   }
 }
@@ -51,11 +55,12 @@
 .metric-content {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .metric-label {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -63,15 +68,32 @@
 }
 
 .metric-value {
-  font-size: 2rem;
+  font-size: 1.85rem;
   font-weight: 800;
   color: var(--text-primary);
-  line-height: 1;
+  line-height: 1.1;
+
+  &--muted {
+    color: var(--text-muted);
+  }
+}
+
+.metric-role {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.metric-subtext {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.35;
 }
 
 .metric-icon {
   width: 48px;
   height: 48px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -79,9 +101,46 @@
   color: var(--primary);
   border-radius: 12px;
 
+  &--accent {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+  }
+
+  &--success {
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+    color: var(--success);
+  }
+
   svg {
     width: 24px;
     height: 24px;
+  }
+}
+
+.team-table-header {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+
+  @media (min-width: 768px) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.section-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.search-wrapper {
+  width: 100%;
+
+  @media (min-width: 768px) {
+    width: 300px;
   }
 }
 
@@ -89,6 +148,32 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+
+  &--self {
+    padding-left: 10px;
+    border-left: 3px solid var(--primary);
+  }
+
+  &__name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+.you-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
 .text-small {

@@ -4,7 +4,9 @@
         @if (isLoading()) {
         <app-skeleton shape="rect" width="70%" height="36px" rounded="8px"></app-skeleton>
         } @else if (hasEquityData()) {
-        <h2 class="summary-value">{{ portfolio()?.equity || 0 | formatCurrency:baseCurrency():'currency':2 }}</h2>
+        <h2 class="summary-value" [title]="portfolio()?.equity || 0 | formatCurrency:baseCurrency():'currency':2">
+            {{ portfolio()?.equity || 0 | formatCurrency:baseCurrency():'currency':2:useCompactEquity() }}
+        </h2>
         } @else {
         <h2 class="summary-value summary-value--muted">--</h2>
         }
@@ -15,9 +17,10 @@
         @if (isLoading()) {
         <app-skeleton shape="rect" width="60%" height="36px" rounded="8px"></app-skeleton>
         } @else if (hasRealizedPnlData()) {
-        <div class="summary-value">
+        <div class="summary-value"
+            [title]="portfolio()?.totalRealizedPnl || 0 | formatCurrency:baseCurrency():'currency':2">
             <app-price-indicator [value]="portfolio()?.totalRealizedPnl || 0" [currency]="baseCurrency()"
-                [showPercentage]="false" [valueDecimals]="2"></app-price-indicator>
+                [showPercentage]="false" [valueDecimals]="2" [compact]="useCompactRealizedPnl()"></app-price-indicator>
         </div>
         } @else {
         <div class="summary-value summary-value--muted">--</div>
@@ -29,9 +32,11 @@
         @if (isLoading()) {
         <app-skeleton shape="rect" width="60%" height="36px" rounded="8px"></app-skeleton>
         } @else if (hasUnrealizedPnlData()) {
-        <div class="summary-value">
+        <div class="summary-value"
+            [title]="portfolio()?.totalUnrealizedPnl || 0 | formatCurrency:baseCurrency():'currency':2">
             <app-price-indicator [value]="portfolio()?.totalUnrealizedPnl || 0" [currency]="baseCurrency()"
-                [showPercentage]="false" [valueDecimals]="2"></app-price-indicator>
+                [showPercentage]="false" [valueDecimals]="2"
+                [compact]="useCompactUnrealizedPnl()"></app-price-indicator>
         </div>
         } @else {
         <div class="summary-value summary-value--muted">--</div>
@@ -60,8 +65,13 @@
                 [style.width.%]="marginUsedPercent()"></div>
         </div>
         <div class="health-footer">
-            <span>Used: {{ risk()?.marginUsed || 0 | formatCurrency:baseCurrency():'currency':0 }}</span>
-            <span>Maint: {{ risk()?.maintenanceMargin || 0 | formatCurrency:baseCurrency():'currency':0 }}</span>
+            <span [title]="risk()?.marginUsed || 0 | formatCurrency:baseCurrency():'currency':0">
+                Used: {{ risk()?.marginUsed || 0 | formatCurrency:baseCurrency():'currency':2:useCompactMarginUsed() }}
+            </span>
+            <span [title]="risk()?.maintenanceMargin || 0 | formatCurrency:baseCurrency():'currency':0">
+                Maint: {{ risk()?.maintenanceMargin || 0 |
+                formatCurrency:baseCurrency():'currency':2:useCompactMaintMargin() }}
+            </span>
         </div>
         } @else {
         <div class="health-header">

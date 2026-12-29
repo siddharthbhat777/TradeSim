@@ -254,6 +254,17 @@ describe('Workspace', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/app/representative', 'comp-1', 'overview']);
   });
 
+  it('should revert context if navigation is cancelled by unsaved changes guard', async () => {
+    fixture.detectChanges();
+    await router.navigateByUrl('/app/representative/comp-1/listing');
+    vi.mocked(router.navigate).mockResolvedValueOnce(false);
+
+    component.onContextChange('personal');
+    await Promise.resolve();
+
+    expect(component.currentContext()).toBe('company');
+  });
+
   it('should handle company change and navigate', () => {
     fixture.detectChanges();
 

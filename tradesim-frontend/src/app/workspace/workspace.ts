@@ -294,6 +294,9 @@ export class Workspace implements OnInit, OnDestroy {
       return;
     }
 
+    const previousContext = this.currentContext();
+    const previousCompanyId = this.selectedCompanyId();
+
     this.currentContext.set(value);
     this.closeMobileMenu();
 
@@ -308,19 +311,41 @@ export class Workspace implements OnInit, OnDestroy {
 
       if (targetId) {
         this.selectedCompanyId.set(targetId);
-        this.router.navigate(['/app/representative', targetId, 'overview']);
+        Promise.resolve(this.router.navigate(['/app/representative', targetId, 'overview'])).then(navigated => {
+          if (navigated === false) {
+            this.currentContext.set(previousContext);
+            this.selectedCompanyId.set(previousCompanyId);
+          }
+        });
       }
     } else {
-      this.router.navigate(['/app/portfolio']);
+      Promise.resolve(this.router.navigate(['/app/portfolio'])).then(navigated => {
+        if (navigated === false) {
+          this.currentContext.set(previousContext);
+        }
+      });
     }
   }
 
   onCompanyChange(id: string | null): void {
     if (!id) return;
+    const previousId = this.selectedCompanyId();
+    const previousStored = localStorage.getItem('tradesim_last_company_id');
+
     this.selectedCompanyId.set(id);
     localStorage.setItem('tradesim_last_company_id', id);
-    this.router.navigate(['/app/representative', id, 'overview']);
     this.closeMobileMenu();
+
+    Promise.resolve(this.router.navigate(['/app/representative', id, 'overview'])).then(navigated => {
+      if (navigated === false) {
+        this.selectedCompanyId.set(previousId);
+        if (previousStored) {
+          localStorage.setItem('tradesim_last_company_id', previousStored);
+        } else {
+          localStorage.removeItem('tradesim_last_company_id');
+        }
+      }
+    });
   }
 
   toggleCollapse(): void {
