@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { signal, WritableSignal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
@@ -126,6 +127,19 @@ describe('Overview', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('should show empty state when fewer than 2 candles exist and render chart once 2+ points exist', () => {
+    expect(fixture.debugElement.query(By.css('app-area-chart'))).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Not enough trading history yet.');
+
+    component.chartData.set([
+      { time: '2026-11-29T00:00:00Z', value: 146 },
+      { time: '2026-11-30T00:00:00Z', value: 150 }
+    ]);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('app-area-chart'))).toBeTruthy();
   });
 
   it('should load real daily candles and update chart on live stock tick', () => {

@@ -54,7 +54,16 @@
   gap: 1.5rem;
 
   @media (min-width: 1024px) {
-    grid-template-columns: 350px 1fr;
+    grid-template-columns: 350px minmax(0, 1fr);
+  }
+}
+
+.identity-card {
+  display: block;
+  height: 100%;
+
+  ::ng-deep .card {
+    height: 100%;
   }
 }
 
@@ -100,7 +109,6 @@
   color: var(--text-muted);
 }
 
-/* Clipboard ID Styles */
 .copyable-id {
   display: flex;
   align-items: center;
@@ -128,17 +136,28 @@
 }
 
 .chart-card {
-  display: flex;
-  flex-direction: column;
+  display: block;
+  height: 100%;
+  min-width: 0;
+
+  ::ng-deep .card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .chart-wrapper {
   flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow-x: auto;
+  flex-direction: column;
   min-height: 320px;
+
+  app-area-chart {
+    flex: 1;
+    width: 100%;
+    min-height: 320px;
+  }
 }
 
 .chart-empty-state {
@@ -150,6 +169,8 @@
   background: var(--surface-secondary);
   border-radius: 8px;
   border: 1px dashed var(--border);
+  padding: 1.5rem;
+  text-align: center;
 }
 
 .team-card {

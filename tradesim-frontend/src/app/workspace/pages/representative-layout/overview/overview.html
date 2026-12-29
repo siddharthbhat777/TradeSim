@@ -171,14 +171,18 @@
 
             @if (isChartLoading()) {
             <app-skeleton shape="rect" width="100%" height="320px" rounded="12px"></app-skeleton>
-            } @else if (chartData().length > 0 && stock()) {
+            } @else if (chartData().length > 1 && stock()) {
             <div class="chart-wrapper">
-                <app-area-chart [data]="chartData()" [width]="700" [height]="320" [currency]="stock()!.currency">
+                <app-area-chart [data]="chartData()" width="100%" height="100%" [currency]="stock()!.currency">
                 </app-area-chart>
             </div>
             } @else {
             <div class="chart-empty-state">
-                <span class="text-muted">No trading data available for visualization.</span>
+                <span class="text-muted">
+                    {{ chartData().length === 1
+                    ? 'Not enough trading history yet. Chart appears after 2 trading days.'
+                    : 'No trading data available for visualization.' }}
+                </span>
             </div>
             }
         </app-card>
