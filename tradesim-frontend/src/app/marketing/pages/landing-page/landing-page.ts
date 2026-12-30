@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Auth } from '../../components/auth/auth';
 import { AuthService } from '../../../services/auth/auth-service';
@@ -16,20 +16,34 @@ import { Cta } from './cta/cta';
   styleUrl: './landing-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class LandingPage {
+export class LandingPage implements OnInit {
   readonly authStatus = AuthStatus;
 
   private readonly authService = inject(AuthService);
   private readonly dialogService = inject(DialogService);
 
   readonly isLoggedIn = this.authService.isLoggedIn;
+  readonly isDemoModeEnabled = this.authService.isDemoModeEnabled;
   readonly showAuth = computed(() => this.authService.showAuthDialog().show);
+
+  ngOnInit(): void {
+    if (!this.isLoggedIn()) {
+      this.authService.getDemoAccounts?.().subscribe({
+        error: () => {
+        }
+      });
+    }
+  }
 
   showAuthDialog(status: AuthStatus): void {
     this.authService.showAuthDialog.set({
       show: true,
       status
     });
+  }
+
+  openDemoPicker(): void {
+    this.authService.openDemoPicker();
   }
 
   logoutUser(): void {

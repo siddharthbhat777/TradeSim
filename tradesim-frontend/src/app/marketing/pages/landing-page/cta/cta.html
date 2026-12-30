@@ -7,7 +7,7 @@
 
             <div class="cta-actions">
                 @if (!isLoggedIn()) {
-                <button class="btn-primary btn-large" (click)="openAuth.emit()">
+                <button type="button" class="btn-primary btn-large" (click)="openAuth.emit()">
                     <span>Start Trading</span>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                         stroke-linejoin="round" class="btn-icon">
@@ -15,8 +15,13 @@
                         <polyline points="12 5 19 12 12 19"></polyline>
                     </svg>
                 </button>
+                @if (demoEnabled()) {
+                <button type="button" class="btn-outline btn-large" (click)="openDemo.emit()">
+                    <span>Try Instant Demo</span>
+                </button>
+                }
                 } @else {
-                <button class="btn-primary btn-large" routerLink="/app">
+                <button type="button" class="btn-primary btn-large" routerLink="/app">
                     <span>Go to Dashboard</span>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                         stroke-linejoin="round" class="btn-icon">

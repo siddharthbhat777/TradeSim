@@ -16,7 +16,10 @@ describe('LandingPage', () => {
   const mockAuthService = {
     currentUser: signal(null),
     isLoggedIn: signal(false),
+    isDemoModeEnabled: signal(true),
     showAuthDialog: signal({ show: false, status: 'LOGIN' }),
+    getDemoAccounts: vi.fn().mockReturnValue(of({ enabled: true, accounts: [] })),
+    openDemoPicker: vi.fn(),
     logout: vi.fn().mockReturnValue({
       subscribe: vi.fn((callbacks) => {
         if (callbacks && callbacks.next) {
@@ -46,6 +49,7 @@ describe('LandingPage', () => {
   };
 
   beforeEach(async () => {
+    vi.clearAllMocks();
     await TestBed.configureTestingModule({
       imports: [LandingPage],
       providers: [
@@ -59,10 +63,16 @@ describe('LandingPage', () => {
 
     fixture = TestBed.createComponent(LandingPage);
     component = fixture.componentInstance;
+    fixture.detectChanges();
     await fixture.whenStable();
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('should delegate opening demo picker to AuthService', () => {
+    component.openDemoPicker();
+    expect(mockAuthService.openDemoPicker).toHaveBeenCalledTimes(1);
   });
 });

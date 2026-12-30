@@ -3,6 +3,7 @@ package com.siddharth.tradesim_backend.auth;
 import com.siddharth.tradesim_backend.auth.model.UserPrincipal;
 import com.siddharth.tradesim_backend.auth.model.dto.*;
 import com.siddharth.tradesim_backend.auth.service.AuthService;
+import com.siddharth.tradesim_backend.auth.service.DemoAuthService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +28,7 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public class AuthController {
     private final AuthService authService;
+    private final DemoAuthService demoAuthService;
 
     @Value("${jwt.refresh-expiration}")
     private long refreshExpiration;
@@ -62,6 +65,16 @@ public class AuthController {
     @PostMapping("login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return buildAuthResponse(authService.loginUser(request));
+    }
+
+    @GetMapping("demo-accounts")
+    public ResponseEntity<DemoAccountsResponse> getDemoAccounts() {
+        return ResponseEntity.ok(demoAuthService.getDemoAccounts());
+    }
+
+    @PostMapping("demo-login")
+    public ResponseEntity<LoginResponse> demoLogin(@Valid @RequestBody DemoLoginRequest request) {
+        return buildAuthResponse(demoAuthService.loginAsDemo(request.userId()));
     }
 
     @PostMapping("refresh")

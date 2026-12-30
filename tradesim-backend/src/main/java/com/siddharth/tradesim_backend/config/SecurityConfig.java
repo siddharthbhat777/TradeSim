@@ -48,6 +48,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/auth/login",
+                                "/auth/demo-accounts",
+                                "/auth/demo-login",
                                 "/auth/register",
                                 "/auth/reactivate",
                                 "/auth/refresh",

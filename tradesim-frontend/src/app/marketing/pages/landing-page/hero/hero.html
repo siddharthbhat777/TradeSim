@@ -16,7 +16,7 @@
 
         <div class="hero-cta animate-fade-in-up delay-3">
             @if (!isLoggedIn()) {
-            <button class="btn-primary btn-large" (click)="openAuth.emit()">
+            <button type="button" class="btn-primary btn-large" (click)="openAuth.emit()">
                 <span>Open Free Account</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                     stroke-linejoin="round" class="btn-icon">
@@ -24,8 +24,17 @@
                     <polyline points="12 5 19 12 12 19"></polyline>
                 </svg>
             </button>
+            @if (demoEnabled()) {
+            <button type="button" class="btn-demo btn-large" (click)="openDemo.emit()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round" class="btn-demo-icon">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span>Try Instant Demo</span>
+            </button>
+            }
             } @else {
-            <button class="btn-primary btn-large" routerLink="/app">
+            <button type="button" class="btn-primary btn-large" routerLink="/app">
                 <span>Enter Exchange</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                     stroke-linejoin="round" class="btn-icon">

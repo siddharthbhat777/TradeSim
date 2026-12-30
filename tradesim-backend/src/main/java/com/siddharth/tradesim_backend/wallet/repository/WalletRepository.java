@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,8 @@ import java.util.UUID;
 public interface WalletRepository extends JpaRepository<Wallet, UUID> {
     @EntityGraph(attributePaths = "buckets")
     Optional<Wallet> findByUserId(UUID userId);
+
+    List<Wallet> findByUserIdIn(Collection<UUID> userIds);
 
     boolean existsByUserId(UUID userId);
 

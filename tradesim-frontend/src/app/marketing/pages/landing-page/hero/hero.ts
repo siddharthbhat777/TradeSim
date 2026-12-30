@@ -10,5 +10,7 @@ import { RouterLink } from '@angular/router';
 })
 export class Hero {
   readonly isLoggedIn = input.required<boolean>();
+  readonly demoEnabled = input<boolean>(false);
   readonly openAuth = output<void>();
+  readonly openDemo = output<void>();
 }

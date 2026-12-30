@@ -32,6 +32,13 @@ public class DemoSettingsLockService {
     private final Map<UUID, Instant> unlockedUntilByUser = new ConcurrentHashMap<>();
 
     @Transactional(readOnly = true)
+    public boolean isDemoModeActive() {
+        return configRepository.findByConfigKey(BotSimulationConfig.DEFAULT_KEY)
+                .map(BotSimulationConfig::isIgnoreMarketHours)
+                .orElse(true);
+    }
+
+    @Transactional(readOnly = true)
     public SettingsLockStatusResponse getStatus(UUID userId) {
         if (isLockApplicableToUser(userId)) {
             Instant now = clock.instant();
@@ -103,12 +110,6 @@ public class DemoSettingsLockService {
     public SettingsLockStatusResponse lockSettings(UUID userId) {
         unlockedUntilByUser.remove(userId);
         return getStatus(userId);
-    }
-
-    private boolean isDemoModeActive() {
-        return configRepository.findByConfigKey(BotSimulationConfig.DEFAULT_KEY)
-                .map(BotSimulationConfig::isIgnoreMarketHours)
-                .orElse(true);
     }
 
     private boolean isLockApplicableToUser(UUID userId) {

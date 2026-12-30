@@ -8,6 +8,8 @@ let refreshToken$: Observable<string | null> | null = null;
 
 const PUBLIC_AUTH_ENDPOINTS = [
     '/auth/login',
+    '/auth/demo-accounts',
+    '/auth/demo-login',
     '/auth/register',
     '/auth/reactivate',
     '/auth/refresh',

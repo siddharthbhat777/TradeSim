@@ -33,4 +33,14 @@ public interface AuthRepository extends JpaRepository<User, UUID> {
     List<User> findByBotTrueAndAccountStatus(AccountStatus status);
 
     long countByBotTrue();
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.accountStatus = com.siddharth.tradesim_backend.auth.enums.AccountStatus.ACTIVE
+              AND u.bot = false
+              AND u.role <> com.siddharth.tradesim_backend.auth.enums.Role.ADMIN
+              AND LOWER(u.email) LIKE '%@demo.tradesim.app'
+            ORDER BY u.role ASC, u.username ASC
+            """)
+    List<User> findActiveDemoAccounts();
 }

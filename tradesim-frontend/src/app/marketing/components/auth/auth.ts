@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { Subscription, timer, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { AuthService } from '../../../services/auth/auth-service';
+import { AuthService, DemoAccountSummary } from '../../../services/auth/auth-service';
 import { ForexService } from '../../../services/forex/forex-service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { AuthStatus, OtpPurpose } from '../../../constants/auth';
@@ -38,6 +39,21 @@ export class Auth implements OnInit, OnDestroy {
   readonly isSendingOtp = signal(false);
   readonly isOtpSent = signal(false);
   readonly isProcessing = signal(false);
+
+  readonly isDemoLoginEnabled = signal(false);
+  readonly showDemoPicker = signal(false);
+  readonly isLoadingDemoAccounts = signal(false);
+  readonly demoAccounts = signal<DemoAccountSummary[]>([]);
+  readonly activeDemoUserId = signal<string | null>(null);
+  private previousStatusBeforeDemo: AuthStatus = AuthStatus.Login;
+
+  readonly demoTraders = computed(() =>
+    this.demoAccounts().filter(account => account.role === 'USER')
+  );
+
+  readonly demoRepresentatives = computed(() =>
+    this.demoAccounts().filter(account => account.role === 'COMPANY_REPRESENTATIVE')
+  );
 
   readonly isSendingForgotOtp = signal(false);
   readonly isForgotOtpSent = signal(false);
@@ -74,6 +90,7 @@ export class Auth implements OnInit, OnDestroy {
 
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly authService = inject(AuthService);
+  private readonly router = inject(Router, { optional: true });
   readonly forexService = inject(ForexService);
   private readonly toast = inject(ToastService);
 
@@ -87,11 +104,18 @@ export class Auth implements OnInit, OnDestroy {
   });
 
   constructor() {
-    this.currentAuthStatus.set(this.authService.showAuthDialog().status);
+    const initialStatus = this.authService.showAuthDialog().status;
+    this.currentAuthStatus.set(initialStatus);
+    this.previousStatusBeforeDemo = initialStatus;
+
+    if (this.authService.consumeDemoPickerRequest?.()) {
+      this.showDemoPicker.set(true);
+    }
   }
 
   ngOnInit() {
     this.forexService.loadCountries();
+    this.loadDemoAccounts();
 
     this.forexService.getSupportedCurrencies().subscribe({
       next: (currencies) => {
@@ -122,6 +146,86 @@ export class Auth implements OnInit, OnDestroy {
     password: ['', [Validators.required, Validators.pattern(PASSWORD_REGEX)]],
     confirmPassword: ['', Validators.required]
   }, { validators: passwordMatchValidator });
+
+  loadDemoAccounts() {
+    if (!this.authService.getDemoAccounts) {
+      return;
+    }
+
+    this.isLoadingDemoAccounts.set(true);
+    this.authService.getDemoAccounts().subscribe({
+      next: (res) => {
+        this.demoAccounts.set(res.accounts);
+        const available = res.enabled && res.accounts.length > 0;
+        this.isDemoLoginEnabled.set(available);
+        if (!available && this.showDemoPicker()) {
+          this.showDemoPicker.set(false);
+        }
+        this.isLoadingDemoAccounts.set(false);
+      },
+      error: () => {
+        this.demoAccounts.set([]);
+        this.isDemoLoginEnabled.set(false);
+        this.showDemoPicker.set(false);
+        this.isLoadingDemoAccounts.set(false);
+      }
+    });
+  }
+
+  openDemoPicker() {
+    this.previousStatusBeforeDemo = this.currentAuthStatus();
+    this.showDemoPicker.set(true);
+    this.loadDemoAccounts();
+  }
+
+  exitDemoPicker() {
+    this.showDemoPicker.set(false);
+    this.currentAuthStatus.set(this.previousStatusBeforeDemo);
+  }
+
+  demoLogin(userId: string) {
+    if (this.isProcessing() || this.activeDemoUserId() !== null) {
+      return;
+    }
+
+    this.activeDemoUserId.set(userId);
+    this.authService.demoLogin(userId).subscribe({
+      next: () => {
+        this.activeDemoUserId.set(null);
+        this.loginForm.reset();
+        this.closeAuth();
+        this.router?.navigate(['/app']);
+      },
+      error: (error) => {
+        this.activeDemoUserId.set(null);
+        const message = error instanceof HttpErrorResponse
+          ? error.error?.message || 'Unable to sign in to demo account.'
+          : 'Unable to sign in to demo account.';
+        this.toast.danger(message);
+      }
+    });
+  }
+
+  formatAssignmentRole(role: DemoAccountSummary['companyAssignmentRole']): string {
+    if (role === 'PRIMARY_CONTACT') {
+      return 'Primary Contact';
+    }
+    if (role === 'MANAGER') {
+      return 'Manager';
+    }
+    return 'Representative';
+  }
+
+  formatMultiCurrencyLabel(status: DemoAccountSummary['multiCurrencyStatus']): string {
+    switch (status) {
+      case 'APPROVED':
+        return 'Multi-Currency';
+      case 'PENDING':
+        return 'FX Pending';
+      default:
+        return 'Single Currency';
+    }
+  }
 
   loginSubmit() {
     if (this.loginForm.invalid) {
@@ -613,6 +717,7 @@ export class Auth implements OnInit, OnDestroy {
   }
 
   switchMode(mode: AuthStatus) {
+    this.showDemoPicker.set(false);
     this.currentAuthStatus.set(mode);
     this.loginForm.reset();
     this.resetRegisterState();
@@ -655,6 +760,8 @@ export class Auth implements OnInit, OnDestroy {
   closeAuth() {
     this.resetRegisterState();
     this.resetForgotPasswordState();
+    this.showDemoPicker.set(false);
+    this.activeDemoUserId.set(null);
     this.showLoginPassword.set(false);
     this.showReactivatePassword.set(false);
     this.showAuth.emit();

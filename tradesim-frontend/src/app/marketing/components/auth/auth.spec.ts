@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Auth } from './auth';
-import { AuthService } from '../../../services/auth/auth-service';
+import { AuthService, DemoAccountsResponse } from '../../../services/auth/auth-service';
 import { ForexService } from '../../../services/forex/forex-service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { AuthStatus, OtpPurpose } from '../../../constants/auth';
@@ -13,13 +14,54 @@ describe('Auth', () => {
   let component: Auth;
   let fixture: ComponentFixture<Auth>;
 
+  const mockDemoAccountsResponse: DemoAccountsResponse = {
+    enabled: true,
+    accounts: [
+      {
+        userId: 'trader-1',
+        fullName: 'Aarav Mehta',
+        username: 'demo_trader1',
+        role: 'USER',
+        countryCode: 'IN',
+        baseCurrency: 'INR',
+        multiCurrencyStatus: 'APPROVED',
+        activePositionsCount: 8,
+        openOrdersCount: 1,
+        companyName: null,
+        companyCode: null,
+        companyAssignmentRole: null
+      },
+      {
+        userId: 'rep-1',
+        fullName: 'Priya Nair',
+        username: 'demo_rep_primary',
+        role: 'COMPANY_REPRESENTATIVE',
+        countryCode: 'IN',
+        baseCurrency: 'INR',
+        multiCurrencyStatus: 'UNREQUESTED',
+        activePositionsCount: 3,
+        openOrdersCount: 0,
+        companyName: 'NovaGrid Technologies Ltd',
+        companyCode: 'NOVAGRID',
+        companyAssignmentRole: 'PRIMARY_CONTACT'
+      }
+    ]
+  };
+
   const mockAuthService = {
     showAuthDialog: signal({ show: true, status: AuthStatus.Login }),
+    consumeDemoPickerRequest: vi.fn().mockReturnValue(false),
     loginUser: vi.fn(),
+    getDemoAccounts: vi.fn().mockReturnValue(of(mockDemoAccountsResponse)),
+    demoLogin: vi.fn().mockReturnValue(of({ accessToken: 'tok', username: 'demo_trader1', role: 'USER' })),
     registerUser: vi.fn(),
     reactivateAccount: vi.fn(),
     requestOtp: vi.fn().mockReturnValue(of(void 0)),
     resetPassword: vi.fn().mockReturnValue(of(void 0))
+  };
+
+  const mockRouter = {
+    navigate: vi.fn()
   };
 
   const mockForexService = {
@@ -40,6 +82,9 @@ describe('Auth', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockAuthService.showAuthDialog.set({ show: true, status: AuthStatus.Login });
+    mockAuthService.consumeDemoPickerRequest.mockReturnValue(false);
+    mockAuthService.getDemoAccounts.mockReturnValue(of(mockDemoAccountsResponse));
+    mockAuthService.demoLogin.mockReturnValue(of({ accessToken: 'tok', username: 'demo_trader1', role: 'USER' }));
     mockAuthService.requestOtp.mockReturnValue(of(void 0));
     mockAuthService.resetPassword.mockReturnValue(of(void 0));
 
@@ -47,6 +92,7 @@ describe('Auth', () => {
       imports: [Auth, ReactiveFormsModule],
       providers: [
         { provide: AuthService, useValue: mockAuthService },
+        { provide: Router, useValue: mockRouter },
         { provide: ForexService, useValue: mockForexService },
         { provide: ToastService, useValue: mockToast }
       ]
@@ -64,6 +110,33 @@ describe('Auth', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('should show Try Instant Demo trigger on both login and register views when demo accounts are enabled', () => {
+    expect(component.isDemoLoginEnabled()).toBe(true);
+    expect(fixture.nativeElement.querySelector('.demo-trigger-btn')).not.toBeNull();
+
+    component.switchMode(AuthStatus.Register);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.demo-trigger-btn')).not.toBeNull();
+  });
+
+  it('should open demo picker grouped by role and sign in via userId', () => {
+    const closeSpy = vi.spyOn(component.showAuth, 'emit');
+
+    component.openDemoPicker();
+    fixture.detectChanges();
+
+    expect(component.showDemoPicker()).toBe(true);
+    expect(component.demoTraders().length).toBe(1);
+    expect(component.demoRepresentatives().length).toBe(1);
+    expect(fixture.nativeElement.querySelectorAll('.demo-account-card').length).toBe(2);
+
+    component.demoLogin('trader-1');
+
+    expect(mockAuthService.demoLogin).toHaveBeenCalledWith('trader-1');
+    expect(closeSpy).toHaveBeenCalled();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/app']);
   });
 
   it('should switch to forgot password mode and prefill email from login form', () => {

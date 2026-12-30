@@ -1,7 +1,7 @@
 <div class="auth-overlay">
     <div class="auth-backdrop" (click)="closeAuth()"></div>
 
-    <div class="auth-modal">
+    <div class="auth-modal" [class.auth-modal--wide]="showDemoPicker()">
         <button type="button" class="close-btn" (click)="closeAuth()" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -9,7 +9,147 @@
             </svg>
         </button>
 
-        @if(currentAuthStatus() === authStatus.Login) {
+        @if (showDemoPicker()) {
+        <div class="auth-header auth-header--picker">
+            <span class="demo-eyebrow">Live Sandbox Mode</span>
+            <h2>Try Instant Demo</h2>
+            <p>Pick any active demo account to explore TradeSim immediately—no registration required.</p>
+        </div>
+
+        @if (isLoadingDemoAccounts()) {
+        <div class="demo-picker-loading">
+            <span class="demo-btn-spinner demo-btn-spinner--lg" aria-hidden="true"></span>
+            <span>Fetching live demo accounts...</span>
+        </div>
+        } @else if (demoAccounts().length === 0) {
+        <div class="demo-picker-empty">
+            <p>No active demo accounts are currently available.</p>
+        </div>
+        } @else {
+        <div class="demo-picker-sections">
+            @if (demoTraders().length > 0) {
+            <div class="demo-section">
+                <div class="demo-section__header">
+                    <h3>Retail Traders</h3>
+                    <span class="demo-section__count">{{ demoTraders().length }}</span>
+                </div>
+                <div class="demo-account-grid">
+                    @for (account of demoTraders(); track account.userId) {
+                    <button type="button" class="demo-account-card"
+                        [class.is-loading]="activeDemoUserId() === account.userId"
+                        [disabled]="activeDemoUserId() !== null" (click)="demoLogin(account.userId)">
+                        <div class="demo-account-card__top">
+                            <div class="demo-account-card__identity">
+                                <span class="demo-account-card__name">{{ account.fullName }}</span>
+                                <span class="demo-account-card__handle">&#64;{{ account.username }}</span>
+                            </div>
+                            <span class="demo-pill demo-pill--currency">
+                                {{ account.countryCode ? account.countryCode + ' · ' : '' }}{{ account.baseCurrency }}
+                            </span>
+                        </div>
+
+                        <div class="demo-account-card__stats">
+                            <span class="demo-pill demo-pill--neutral">
+                                {{ account.activePositionsCount }} {{ account.activePositionsCount === 1 ? 'stock' :
+                                'stocks' }}
+                            </span>
+                            <span class="demo-pill"
+                                [class.demo-pill--success]="account.multiCurrencyStatus === 'APPROVED'"
+                                [class.demo-pill--warning]="account.multiCurrencyStatus === 'PENDING'"
+                                [class.demo-pill--muted]="account.multiCurrencyStatus !== 'APPROVED' && account.multiCurrencyStatus !== 'PENDING'">
+                                {{ formatMultiCurrencyLabel(account.multiCurrencyStatus) }}
+                            </span>
+                            @if (account.openOrdersCount > 0) {
+                            <span class="demo-pill demo-pill--accent">
+                                {{ account.openOrdersCount }} open {{ account.openOrdersCount === 1 ? 'order' : 'orders'
+                                }}
+                            </span>
+                            }
+                        </div>
+
+                        @if (activeDemoUserId() === account.userId) {
+                        <div class="demo-account-card__signing">
+                            <span class="demo-btn-spinner" aria-hidden="true"></span>
+                            <span>Signing in...</span>
+                        </div>
+                        }
+                    </button>
+                    }
+                </div>
+            </div>
+            }
+
+            @if (demoRepresentatives().length > 0) {
+            <div class="demo-section">
+                <div class="demo-section__header">
+                    <h3>Corporate Representatives</h3>
+                    <span class="demo-section__count">{{ demoRepresentatives().length }}</span>
+                </div>
+                <div class="demo-account-grid">
+                    @for (account of demoRepresentatives(); track account.userId) {
+                    <button type="button" class="demo-account-card"
+                        [class.is-loading]="activeDemoUserId() === account.userId"
+                        [disabled]="activeDemoUserId() !== null" (click)="demoLogin(account.userId)">
+                        <div class="demo-account-card__top">
+                            <div class="demo-account-card__identity">
+                                <span class="demo-account-card__name">{{ account.fullName }}</span>
+                                <span class="demo-account-card__handle">&#64;{{ account.username }}</span>
+                            </div>
+                            <span class="demo-pill"
+                                [class.demo-pill--primary]="account.companyAssignmentRole === 'PRIMARY_CONTACT'"
+                                [class.demo-pill--neutral]="account.companyAssignmentRole !== 'PRIMARY_CONTACT'">
+                                {{ formatAssignmentRole(account.companyAssignmentRole) }}
+                            </span>
+                        </div>
+
+                        @if (account.companyName) {
+                        <div class="demo-account-card__company">
+                            <span class="demo-company-name">{{ account.companyName }}</span>
+                            @if (account.companyCode) {
+                            <span class="demo-company-ticker">{{ account.companyCode }}</span>
+                            }
+                        </div>
+                        }
+
+                        <div class="demo-account-card__stats">
+                            <span class="demo-pill demo-pill--currency">
+                                {{ account.countryCode ? account.countryCode + ' · ' : '' }}{{ account.baseCurrency }}
+                            </span>
+                            <span class="demo-pill demo-pill--neutral">
+                                {{ account.activePositionsCount }} {{ account.activePositionsCount === 1 ? 'stock' :
+                                'stocks' }}
+                            </span>
+                            @if (account.openOrdersCount > 0) {
+                            <span class="demo-pill demo-pill--accent">
+                                {{ account.openOrdersCount }} open {{ account.openOrdersCount === 1 ? 'order' : 'orders'
+                                }}
+                            </span>
+                            }
+                        </div>
+
+                        @if (activeDemoUserId() === account.userId) {
+                        <div class="demo-account-card__signing">
+                            <span class="demo-btn-spinner" aria-hidden="true"></span>
+                            <span>Signing in...</span>
+                        </div>
+                        }
+                    </button>
+                    }
+                </div>
+            </div>
+            }
+        </div>
+        }
+
+        <div class="auth-footer auth-footer--picker">
+            <button type="button" class="link-btn" (click)="exitDemoPicker()">← Back to Log In</button>
+            <span class="footer-sep">&bull;</span>
+            <button type="button" class="link-btn" (click)="switchMode(authStatus.Register)">Create your own
+                account</button>
+        </div>
+        }
+
+        @else if(currentAuthStatus() === authStatus.Login) {
         <div class="auth-header">
             <h2>Welcome Back</h2>
             <p>Sign in to your TradeSim account</p>
@@ -64,6 +204,23 @@
                 {{ isProcessing() ? 'Authenticating...' : 'Log In' }}
             </button>
         </form>
+
+        @if (isDemoLoginEnabled()) {
+        <div class="demo-access">
+            <div class="demo-divider">
+                <span>Or explore without credentials</span>
+            </div>
+            <button type="button" class="demo-trigger-btn" [disabled]="isProcessing()" (click)="openDemoPicker()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span>Try Instant Demo</span>
+                <span class="demo-trigger-count">{{ demoAccounts().length }} accounts</span>
+            </button>
+        </div>
+        }
+
         <div class="auth-footer">
             <p>New to TradeSim? <button type="button" class="link-btn" (click)="switchMode(authStatus.Register)">Create
                     an account</button></p>
@@ -470,6 +627,23 @@
                 {{ isProcessing() ? 'Creating Account...' : 'Complete Registration' }}
             </button>
         </form>
+
+        @if (isDemoLoginEnabled()) {
+        <div class="demo-access demo-access--compact">
+            <div class="demo-divider">
+                <span>Just exploring? Skip signup</span>
+            </div>
+            <button type="button" class="demo-trigger-btn" [disabled]="isProcessing()" (click)="openDemoPicker()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span>Try Instant Demo</span>
+                <span class="demo-trigger-count">{{ demoAccounts().length }} accounts</span>
+            </button>
+        </div>
+        }
+
         <div class="auth-footer">
             <p>Already have an account? <button type="button" class="link-btn"
                     (click)="switchMode(authStatus.Login)">Log
